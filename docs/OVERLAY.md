@@ -1,17 +1,17 @@
 # Hologram overlay
 
-The web deck draws briefings, terminals, files, pictures and cameras as hologram portals that form out of the orb and dissolve back into it. In the browser they live inside the page. The desktop app can also float them **over your other applications** while its window is minimised, hidden to the tray, or behind another app, and you keep controlling them by voice exactly as in the browser.
+The desktop app can float hologram portals, live execution panels and attention prompts **over your other applications** while its window is minimised, hidden to the tray, or behind another app. The orb and voice stage remain in the main window; the floating panels stay under voice control.
 
 ## How it works (one page, one call, one microphone)
 
 There is **one** web page: the Jarvis client in a `WebContentsView` (`src/main/main.js`). Its WebSocket, the call, the microphone and the deck state all live in that page and never move.
 
-While the main window is in front, the page sits inside it. When the deck has something on it **and** the main window is minimised, hidden, or not focused, `src/main/overlay.js` re-parents the same view into a transparent, frameless, always-on-top, non-focusable window that covers the display (the one under the cursor). Nothing is reloaded or recreated. When the deck empties, the overlay waits about 1.1 s so the portals can fold back into the orb, then hides and gives the page back to the main window. Focusing the main window gives it back at once.
+While the main window is in front, the page sits inside it. When a portal, execution panel, or attention prompt is present **and** the main window is minimised, hidden, or not focused, `src/main/overlay.js` re-parents the same view into a transparent, frameless, always-on-top, non-focusable window that covers the display (the one under the cursor). Nothing is reloaded or recreated. When the floating content clears, the overlay waits about 1.1 s for closing effects to finish, then hides and gives the page back to the main window. Focusing the main window gives it back at once.
 
-The look is the web client's own CSS and code (portal plates, edge light, arcs, fonts, the orb, the forming and dissolving effects). The shell only injects `src/main/overlay.css` (via `insertCSS`, so the page CSP is untouched) while floating, to hide the stage furniture (top bar, rail, side panels, voice dock, grid, corner brackets) and make the page background transparent. The server and the web code in project-jarvis are **not** modified.
+The look is the web client's own CSS and code (portal plates, edge light, arcs, fonts, and forming and dissolving effects). The shell injects `src/main/overlay.css` (via `insertCSS`, so the page CSP is untouched) while floating. It hides the voice stage, command console and stale pointer outline, then makes the page background transparent. The server and the web code in project-jarvis are **not** modified.
 
-- `src/preload/app.js` watches the page (read only): is anything on the deck, where are the portals. It reports to the shell.
-- Click-through: the overlay window ignores the mouse everywhere. The shell polls the cursor (33 ms) and lets the window take the mouse only while the cursor is over a portal (or a button pressed on a portal is still down, so drags work). This is used instead of `setShape` because X11 `setShape` also clips what is drawn (the orb and its tendrils vanish), and instead of `forward` because that only exists on macOS and Windows.
+- `src/preload/app.js` watches the page (read only): whether portals, execution panels, or attention prompts are present, and their clickable rectangles. It reports these to the shell.
+- Click-through: the overlay window ignores the mouse everywhere. The shell polls the cursor (33 ms) and lets the window take the mouse only while the cursor is over floating content (or a button pressed there is still down, so drags work). This is used instead of `setShape`, which would clip drawing outside those hit areas, and instead of `forward` because that only exists on macOS and Windows.
 - No keyboard focus: the window is `focusable: false` and shown with `showInactive()`. It never takes focus from the app you are typing in. Consequence: Esc / F / typing do not reach portals in the overlay. Use voice, the mouse, or the hide hotkey. Terminals in the overlay show output but cannot be typed into until you bring the main window back.
 - Browser full screen (`F`) is refused while floating; a portal fills the overlay page instead.
 

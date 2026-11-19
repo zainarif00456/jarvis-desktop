@@ -48,9 +48,11 @@ if (location.protocol === 'file:') {
   // ---- hologram overlay support (see src/main/overlay.js) -------------------------------------------------
   // Tells the shell when the deck has something on it, and while the page floats over other apps, which rectangles are
   // portals (the window takes the mouse only while the cursor is over one). Reads the page, never changes it.
-  const SOLID = '#hw-layer .hw:not(.minimised), #hw-tray .hw-chip, #briefing-pop:not([hidden]), #approval-pop:not([hidden]), #holo:not([hidden])';
+  // Portals and live execution cards are the overlay. The orb/shared-file rail is part of the
+  // voice stage and must stay inside the app; in particular #holo is not a portal.
+  const SOLID = '#hw-layer .hw:not(.minimised), #hw-tray .hw-chip, #exec-layer .xc:not(.xc-parked), #exec-layer .xl-ticker:not([hidden]), #briefing-pop:not([hidden]), #approval-pop:not([hidden])';
   let floating = false, active = null, rectKey = '';
-  const deckActive = () => !!document.querySelector('#hw-layer .hw:not(.minimised)') || !!document.querySelector('#briefing-pop:not([hidden]), #approval-pop:not([hidden])');
+  const deckActive = () => !!document.querySelector('#hw-layer .hw:not(.minimised), #hw-tray .hw-chip, #exec-layer .xc:not(.xc-parked), #exec-layer .xl-ticker:not([hidden]), #briefing-pop:not([hidden]), #approval-pop:not([hidden])');
   const rects = () => {
     const out = [];
     for (const n of document.querySelectorAll(SOLID)) {

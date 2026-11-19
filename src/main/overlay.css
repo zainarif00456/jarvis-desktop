@@ -1,18 +1,8 @@
-/* Injected by the desktop shell (webContents.insertCSS) ONLY while the page floats in the overlay window.
-   It changes nothing about the portals, the orb or their effects: those keep the web client's own CSS and code.
-   It only removes the stage furniture around them so the page is see-through. */
+/* Injected by the desktop shell (webContents.insertCSS) ONLY while the page floats above other apps. */
 html[data-jd-overlay], html[data-jd-overlay] body { background: transparent !important; }
-html[data-jd-overlay] .stage { background: none !important; }
-html[data-jd-overlay] .stage > .hud-frame .hud-grid,
-html[data-jd-overlay] .stage > .hud-frame .hud-scan,
-html[data-jd-overlay] .stage > .hud-frame .c,
-html[data-jd-overlay] .stage > .stage-top,
-html[data-jd-overlay] .stage > .rail,
-html[data-jd-overlay] .stage > .hud-right,
-html[data-jd-overlay] .stage > .dock,
-html[data-jd-overlay] .stage > .sheet,
-html[data-jd-overlay] .stage > .stage-mid,
-html[data-jd-overlay] .stage > .holo,
-html[data-jd-overlay] #drop { visibility: hidden !important; pointer-events: none !important; }
-html[data-jd-overlay] .stage { pointer-events: none !important; }
+/* Keep only actual portals, live work cards and explicit attention popups above other apps.
+   The voice stage (orb, frame, rails and empty layout space) stays in the main app. */
+html[data-jd-overlay] #stage,
+html[data-jd-overlay] #drop { display: none !important; }
+html[data-jd-overlay] .pt-reticle { display: none !important; }
 html[data-jd-overlay] #app { display: none !important; }

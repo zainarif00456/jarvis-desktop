@@ -1,13 +1,13 @@
 'use strict';
-// Hologram overlay. The Jarvis web client (the deck, the orb, the call, the microphone) lives in ONE web contents.
+// Hologram overlay. The Jarvis web client (the deck, the call, the microphone) lives in ONE web contents.
 // While the main window is in front, that page sits inside it as usual. While the main window is minimised, hidden
 // to the tray or behind another app AND something is on the deck, the very same page is re-parented into a
 // transparent, frameless, always-on-top, non-focusable window that covers the display, so the web client's own
 // CSS and code draw the portals over the other applications. Nothing is re-created: same WebSocket, same
-// microphone, same orb. Moving a view between windows does not reload it.
+// microphone. Overlay CSS keeps the voice stage, including the orb, in the main window. Moving a view between windows does not reload it.
 const { BrowserWindow, screen } = require('electron');
 
-const DISSOLVE_MS = 1100;   // keep floating after the deck empties so the portals can fold back into the orb
+const DISSOLVE_MS = 1100;   // allow closing portal effects to finish before hiding the overlay
 
 function createOverlay({ getMain, getView, enabled, log }) {
   let ov = null, pollTimer = null, capturing = false, pressed = false, floating = false, deckActive = false, suppressed = false, exitTimer = null, evalTimer = null, lastRects = [];
@@ -86,7 +86,7 @@ function createOverlay({ getMain, getView, enabled, log }) {
     const want = enabled() && !suppressed && deckActive && !mainInFront();
     if (want) { clearTimeout(exitTimer); exitTimer = null; enter(); return; }
     if (!floating) return;
-    // the deck emptied: let the portals dissolve into the orb first. Anything else (window back in front, switched off, hotkey): now.
+    // The deck emptied: let closing portal effects finish first. Anything else (window back in front, switched off, hotkey): now.
     if (!deckActive && enabled() && !suppressed && !mainInFront()) { if (!exitTimer) exitTimer = setTimeout(leave, DISSOLVE_MS); } else leave();
   }
   const soon = (ms = 120) => { clearTimeout(evalTimer); evalTimer = setTimeout(evaluate, ms); };
