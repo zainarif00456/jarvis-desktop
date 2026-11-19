@@ -19,7 +19,7 @@ function start({ dir, log, state, main, hotkey, evalIn }) {
           if (m.cmd === 'state') out = state();
           else if (m.cmd === 'main') { main(m.action); out = { ok: true }; }
           else if (m.cmd === 'hotkey') out = { suppressed: hotkey() };
-          else if (m.cmd === 'eval') out = { result: await evalIn(m.code) };
+          else if (m.cmd === 'eval') out = { result: await evalIn(m.code, m.target) };
           else out = { error: 'unknown' };
         } catch (e) { out = { error: e.message }; }
         c.write(JSON.stringify(out) + '\n'); })();

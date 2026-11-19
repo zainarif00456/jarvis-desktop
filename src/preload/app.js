@@ -1,7 +1,7 @@
 'use strict';
 // Runs in every window. On the Jarvis page (gateway origin): reads the mute button, performs hotkey/tray mute by
 // clicking the real #s-mute button, and shows a thin "server unreachable" banner. It never touches page code.
-const { ipcRenderer, contextBridge } = require('electron');
+const { ipcRenderer, contextBridge, webFrame } = require('electron');
 
 if (location.protocol === 'file:') {
   // Settings / first-run page: a small explicit API (the page itself is ours, not the server's).
@@ -10,8 +10,21 @@ if (location.protocol === 'file:') {
     get: () => inv('settings:get'), test: (u) => inv('settings:test', u), save: (p) => inv('settings:save', p),
     pair: (o) => inv('settings:pair', o), forget: (u) => inv('settings:forget', u), openApp: () => inv('settings:open-app'),
     onStatus: (fn) => ipcRenderer.on('desktop:status', (_e, s) => fn(s)),
+    audioDevices: () => inv('settings:audio-devices'),
   });
 } else {
+  // Audio policy for the page (microphone / speaker choice, recovery when Bluetooth devices come and go): see src/preload/audio-shim.js.
+  try {
+    const src = ipcRenderer.sendSync('desktop:audio-shim');
+    if (src) {
+      contextBridge.exposeInMainWorld('__jdHost', {
+        getConfig: () => ipcRenderer.invoke('desktop:audio-config'),
+        log: (m) => ipcRenderer.send('desktop:audio-log', String(m).slice(0, 300)),
+        onConfig: (fn) => { ipcRenderer.on('desktop:audio-config-changed', () => fn()); },
+      });
+      webFrame.executeJavaScript(src);
+    }
+  } catch { /* the page then uses the system default devices */ }
   let btn = null, last = '';
   const report = () => {
     btn = document.getElementById('s-mute'); if (!btn) return;

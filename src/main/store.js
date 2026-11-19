@@ -14,6 +14,8 @@ const DEFAULTS = {
   notifications: true,
   overlay: true,              // hologram overlay over other apps (see docs/OVERLAY.md)
   overlayHotkey: 'CommandOrControl+Shift+H',   // hide / show the overlay instantly
+  audioInput: 'auto',         // 'auto' = a non-Bluetooth mic | 'laptop' | 'system' | a device name (docs/AUDIO.md)
+  audioOutput: 'auto',        // 'auto' = system default | 'laptop' | 'system' | a device name
 };
 
 function normalizeBaseUrl(input) {
