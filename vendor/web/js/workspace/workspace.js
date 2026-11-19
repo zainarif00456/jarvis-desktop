@@ -33,6 +33,7 @@ export class Workspace {
     this.core = core;
     this.mode = MODES.includes(store.get(MODE_KEY)) ? store.get(MODE_KEY) : 'orbit';
     this.pins = new Set();
+    windows.hooks.workspace = this;   // desktop patch: the pin button (js/cards.js)
     this.ghost = document.createElement('div'); this.ghost.className = 'ws-ghost'; this.ghost.hidden = true;
     this.ghost.setAttribute('aria-hidden', 'true');
     for (const c of ['tl', 'tr', 'bl', 'br']) { const i = document.createElement('i'); i.className = `wg ${c}`; this.ghost.append(i); }

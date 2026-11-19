@@ -49,14 +49,17 @@ Linux: global hotkeys work on **X11**. On Wayland the app asks the desktop porta
 - **Server and UI versions differ** (amber bar): re-vendor, below.
 
 ## Keeping the front-end in sync with Jarvis
-The UI is a copy in `vendor/web/` (never edited). When you change the Jarvis web client:
+The UI is a copy in `vendor/web/` plus ONE clearly named patch layer, `patches/` (hologram cards for pictures / videos / cameras, and full screen that really fills the screen; see `patches/README.md`). The web app itself is not changed: when it is fixed upstream, the patch is carried back and `patches/` is deleted. When you change the Jarvis web client:
 ```bash
-scripts/sync-web.sh                  # copies ~/Documents/Projects/project-jarvis/clients/web (read-only) and rewrites vendor/manifest.json
+scripts/sync-web.sh                  # copies ~/Documents/Projects/project-jarvis/clients/web (read-only), rewrites vendor/manifest.json (pristine hashes), then re-applies patches/apply.js (fails loudly if an anchor moved)
 node scripts/check-drift.js          # reports files that differ between source, vendor and manifest (exit 1 on drift)
 npm test && npm run dist:linux       # rebuild
 git commit -am "re-vendor web UI"
 ```
-Adaptations are never made inside `vendor/web`, so a re-vendor cannot lose any. If the server adds a new top-level route family (today: `/api`, `/health`, `/ws`) add it to `PROXIED` in `src/main/gateway.js`.
+Adaptations are never made by hand inside `vendor/web`: they live in `patches/` and `src/`, and `sync-web.sh` re-applies the patch layer, so a re-vendor cannot silently drop them (`check-drift.js` knows the patched files through `vendor/patched.json`). If the server adds a new top-level route family (today: `/api`, `/health`, `/ws`) add it to `PROXIED` in `src/main/gateway.js`.
+
+## Pictures, videos and cameras are hologram cards
+Every picture, video and camera feed Jarvis shows (shared files, `screen.show`, `camera.show`) opens as its **own floating card**, styled like the terminal cards (corner brackets, glow, header with pin / minimise / full screen / close), draggable and resizable. Several are open side by side, auto-arranged without overlap; closing one leaves the others; each video plays on its own and each camera card shows its live feed. There is no gallery or swiping. Pictures are always drawn whole (never cropped); wheel / pinch / double click zooms. *Full screen* (the card's button, double click on the title, or "full screen" by voice) fills the whole display, also over other apps; Esc, the button or "exit full screen" brings the card back. Details: `docs/OVERLAY.md`, `patches/README.md`.
 
 ## Develop / build
 ```bash

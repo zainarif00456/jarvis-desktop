@@ -63,7 +63,7 @@ export function initDeck({ state, send, toast, newSession, removeFile, showStage
       if (!file && a.file && a.file.id === a.id) { viewer.list.unshift(a.file); file = a.file; }  // just un-hidden: its notice may still be on the way
       if (!file) throw new Error('that file is not on the deck');
       viewer.open(file);
-      if (a.full) windows.get('viewer')?.setMax(true);
+      if (a.full) windows.get(`file-${file.id}`)?.setMax(true);
       return file.name;
     },
   });

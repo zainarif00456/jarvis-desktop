@@ -13,7 +13,7 @@ The look is the web client's own CSS and code (portal plates, edge light, arcs, 
 - `src/preload/app.js` watches the page (read only): whether portals, execution panels, or attention prompts are present, and their clickable rectangles. It reports these to the shell.
 - Click-through: the overlay window ignores the mouse everywhere. The shell polls the cursor (33 ms) and lets the window take the mouse only while the cursor is over floating content (or a button pressed there is still down, so drags work). This is used instead of `setShape`, which would clip drawing outside those hit areas, and instead of `forward` because that only exists on macOS and Windows.
 - No keyboard focus: the window is `focusable: false` and shown with `showInactive()`. It never takes focus from the app you are typing in. Consequence: Esc / F / typing do not reach portals in the overlay. Use voice, the mouse, or the hide hotkey. Terminals in the overlay show output but cannot be typed into until you bring the main window back.
-- Browser full screen (`F`) is refused while floating; a portal fills the overlay page instead.
+- Browser full screen (`F`) is refused while floating; a portal fills the overlay page instead (see "Full screen" below).
 
 ## Only the floating windows, arranged per display
 
@@ -26,6 +26,18 @@ The overlay window covers **all displays** (one page cannot live in two windows)
 - A window you drag by its title bar or resize stays where you put it. Leaving the overlay restores the page's own positions.
 
 Finished cards dissolve by themselves (the web client's own timers, a few seconds after the result); the overlay hides about a second after the last floating thing is gone.
+
+## Pictures, videos and cameras: one hologram card each
+
+(Desktop patch layer, `patches/`, because the web client shows files in one gallery portal.) Every picture, video, sound, text / PDF file and every camera feed is its **own card**: a normal portal (`k-file`, `k-camera`) with the title, small buttons (pin, minimise, full screen, close), drag and resize. Cards are separate windows in the page, so everything above applies to them: in the main window the workspace arranges them (orbit / grid / ...), over other apps `overlay-page.js` places them without overlap (shrinking before overlapping, down to 320x200), pictures and videos on the second display when there is one (cameras too). A card tells the layout its natural shape (`data-jd-want`, from the picture / video size) so a wide picture gets a wide card. Pictures use `object-fit: contain` inside the card: nothing is cropped (the old viewer sized the picture with percentages inside an auto-height grid, which cut tall pictures such as the 4x2 jackets sheet at the bottom). **Pin** keeps a card where it is while others are arranged; moving or resizing by hand pins it too. Closing a card leaves the others. "next / previous" opens the neighbouring file as one more card; zoom commands address the card by its id (`file-<id>`; the old id `viewer` means the card in front). Camera cards each run their own live player.
+
+## Full screen
+
+A card's full screen (button, double click on the title bar, `F`, Jarvis's `full_screen`) is page-filling mode in the desktop app (the HTML Fullscreen API is not used: it needs a click and does not work over other apps). The page sets `data-jd-full` on `<html>` while any card is full and the shell follows:
+
+- **Over other apps** (overlay): the card fills the *display it was on* (not the union of all displays), above everything. Before this fix the position the layout had written inline (with `!important`) beat the "full" CSS, so the card stayed ~900x600 while the command was reported done. The page script now gives a full card the display's rectangle and, when it leaves full screen, puts the old place back and the overlay returns to its layout.
+- **Esc**: the overlay never has keyboard focus, so while a card is full over other apps the shell grabs `Esc` globally (and hands it to the page) and releases it the moment the card is not full. `exit_full_screen` (voice), the card's full-screen button and the close button also work.
+- **In the window**: the Electron window itself goes full screen and returns to its previous state afterwards.
 
 ## Things that used to get stuck (fixed in the shell, web code untouched)
 
@@ -57,6 +69,8 @@ node scripts/dev-overlay.js /tmp/jd-dev exec        # tool cards: a shell comman
 node scripts/dev-overlay.js /tmp/jd-dev stuck       # a card that never ends (gone after 3 min) ;  ... interrupt  ends it with turn_interrupted
 node scripts/dev-overlay.js /tmp/jd-dev displays two|one|real   # pretend a second display (1280x1024 right of the primary), live
 node scripts/dev-overlay.js /tmp/jd-dev capture /tmp/x.png      # PNG of the whole page, also the part beyond the real screen
+scripts/dev-assets/make-assets.sh                           # test pictures / video / two camera streams for the fake server (/tmp/jd-assets)
+FAKE_PORT=8765 node scripts/dev-overlay.js /tmp/jd-dev cards    # 4 pictures, a video, two camera cards (also: single | sheet | full <card id> | unfull <card id>)
 ```
 `JARVIS_DESKTOP_DEV=1` opens a unix socket in the user-data directory (`dev.sock`) that can minimise the window and run JavaScript in the page. It is off in normal use. `MAIN_ACTION=hide|none` and `NO_APP=1` are described in the script header.
 

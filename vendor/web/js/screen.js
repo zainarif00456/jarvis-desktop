@@ -52,7 +52,8 @@ export class ScreenController {
   }
 
   win(id) {
-    const w = windows.get(id);
+    let w = windows.get(id);
+    if (!w && id === 'viewer') { const t = windows.top(); w = t && /^(file|camera)-/.test(t.id) ? t : windows.all().filter((x) => /^(file|camera)-/.test(x.id)).pop(); }   // desktop patch
     if (!w) throw new Error(`nothing called ${id} is open`);
     return w;
   }
@@ -103,15 +104,14 @@ export class ScreenController {
 
   zoom(id, a) {
     const w = this.win(id || 'viewer');
-    if (w.id !== 'viewer') throw new Error('only pictures can be zoomed');
+    if (!w.id.startsWith('file-')) throw new Error('only pictures can be zoomed');
     w.restore(); w.focus();
-    return this.deck.viewer.zoomTo(a.level ?? 'in', a.region || null);
+    return this.deck.viewer.zoomTo(a.level ?? 'in', a.region || null, w.id);
   }
 
   step(id, by) {
     const w = this.win(id || 'viewer');
-    if (w.id !== 'viewer') throw new Error('only the file viewer moves between items');
-    w.restore(); w.focus(); this.deck.viewer.go(by);
-    return this.deck.viewer.state().item?.name || '';
+    if (!w.id.startsWith('file-')) throw new Error('only files move to the next / previous one');
+    w.restore(); w.focus(); return this.deck.viewer.go(by, w.id)?.name || '';   // opens the neighbouring file as one more card
   }
 }

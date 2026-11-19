@@ -283,6 +283,22 @@ ipcMain.on('desktop:overlay-rects', (e, rects) => {
   if (!onGateway(e.sender) || !Array.isArray(rects)) return;
   overlay?.setRects(rects.slice(0, 64).filter((r) => r && [r.x, r.y, r.w, r.h].every(Number.isFinite)));
 });
+// A card went full screen / came back (js/holowin.js sets data-jd-full). In the window: the window itself goes full screen and returns to what it was.
+// Over other apps: the overlay page makes the card fill its display (src/preload/overlay-page.js); the overlay never takes keyboard focus, so while a
+// card is full there, Esc is grabbed globally (and handed to the page) and released the moment the card is not full any more.
+let fullByUs = false, fullNow = false, escapeGrabbed = false;
+function escapeGrab(on) {
+  if (on === escapeGrabbed) return;
+  if (on) escapeGrabbed = globalShortcut.register('Escape', () => appWc()?.send('desktop:escape'));
+  else { try { globalShortcut.unregister('Escape'); } catch { /* gone */ } escapeGrabbed = false; }
+}
+ipcMain.on('desktop:full', (e, on) => {
+  if (!onGateway(e.sender)) return;
+  fullNow = !!on; log('card full screen', fullNow, overlay?.floating ? '(overlay)' : '(window)');
+  escapeGrab(fullNow && !!overlay?.floating);
+  if (overlay?.floating || !win || win.isDestroyed()) return;
+  if (fullNow && !win.isFullScreen()) { fullByUs = true; win.setFullScreen(true); } else if (!fullNow && fullByUs) { fullByUs = false; win.setFullScreen(false); }
+});
 ipcMain.on('desktop:overlay-pressed', (e, on) => { if (onGateway(e.sender)) overlay?.pressed(!!on); });
 ipcMain.on('desktop:open-settings', (e) => { if (onGateway(e.sender)) loadSettings(); });
 ipcMain.handle('desktop:status', () => serverStatus);
@@ -318,7 +334,7 @@ app.whenReady().then(async () => {
     try { log('mic access (mac):', await systemPreferences.askForMediaAccess('microphone')); } catch (e) { log('mic prompt failed', e.message); }
   }
   const hidden = process.argv.includes('--hidden');
-  overlay = createOverlay({ getMain: () => win, getView: () => appView, enabled: () => !!store.get('overlay'), log });
+  overlay = createOverlay({ getMain: () => win, getView: () => appView, enabled: () => !!store.get('overlay'), log, onFloat: (on) => escapeGrab(on && fullNow) });
   createWindow(hidden);
   buildTray();
   registerHotkey();

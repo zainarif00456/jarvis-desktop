@@ -98,7 +98,29 @@
 
   const readZones = () => { try { const z = JSON.parse(root().getAttribute('data-jd-zones') || 'null'); return Array.isArray(z) && z.length ? z : null; } catch { return null; } };
   const px = (v) => `${Math.round(v)}px`;
-  const natural = (n) => { let d = desired.get(n); if (!d) { d = { w: n.offsetWidth || 480, h: n.offsetHeight || 320 }; desired.set(n, d); } return d; };
+  const natural = (n) => {   // a card that knows its own shape (picture / video / camera card: data-jd-want="w,h") says so
+    const want = (n.dataset.jdWant || '').split(',').map(Number);
+    if (want.length === 2 && want.every((v) => v > 0)) return { w: want[0], h: want[1] };
+    let d = desired.get(n); if (!d) { d = { w: n.offsetWidth || 480, h: n.offsetHeight || 320 }; desired.set(n, d); } return d;
+  };
+  // Full screen (a card's maximise / full button, or Jarvis's full_screen): the card fills the DISPLAY it was on (not the union of all displays), and gives its place back afterwards.
+  const fullOn = new WeakMap();
+  const unput = (n) => {
+    const o = saved.get(n); if (!o) return;
+    for (const [p, [v, pr]] of Object.entries(o)) { if (v) n.style.setProperty(p, v, pr); else n.style.removeProperty(p); }
+    touched.delete(n);
+  };
+  const placeFull = (zones) => {
+    for (const n of doc.querySelectorAll('#hw-layer .hw.max, #hw-layer .hw.is-full')) {
+      let z = fullOn.get(n);
+      if (!z) {
+        const cx = (parseFloat(n.style.left) || 0) + (parseFloat(n.style.width) || 0) / 2, cy = (parseFloat(n.style.top) || 0) + (parseFloat(n.style.height) || 0) / 2;
+        z = zones.find((q) => cx >= q.x && cx < q.x + q.w && cy >= q.y && cy < q.y + q.h) || zones[0]; fullOn.set(n, z);
+      }
+      put(n, { left: px(z.x), top: px(z.y), width: px(z.w), height: px(z.h), right: 'auto', bottom: 'auto' });
+    }
+    for (const n of [...touched]) if (fullOn.has(n) && !n.matches('.max, .is-full')) { fullOn.delete(n); unput(n); n.dispatchEvent(new CustomEvent('hw-resize')); }
+  };
 
   function tick() {
     const on = !!root() && root().hasAttribute('data-jd-overlay');
@@ -128,10 +150,13 @@
       const id = idOf(n); items.push({ id, kind: 'portal', w: n.offsetWidth || 460, h: n.offsetHeight || 200, prefer });
       apply.set(id, (r) => put(n, { left: px(r.x), top: px(r.y), right: 'auto', bottom: 'auto', transform: 'none' }));
     }
+    placeFull(zones);
     const { rects } = window.JDArrange.arrange(zones, items);
     for (const [id, r] of Object.entries(rects)) { const f = apply.get(id); if (f) f(r); }
     for (const n of [...touched]) if (!n.isConnected) touched.delete(n);
   }
   setInterval(tick, 100);
+  const watchFull = () => new MutationObserver(() => setTimeout(tick, 0)).observe(root(), { attributes: true, attributeFilter: ['data-jd-full'] });   // a card went full screen: place it now
+  if (root()) watchFull(); else doc.addEventListener('DOMContentLoaded', watchFull, { once: true });
   window.addEventListener('resize', () => setTimeout(tick, 30));
 })();

@@ -65,3 +65,17 @@ test('union bounds and zones in window coordinates (second display to the left, 
   assert.equal(z[0].id, 3); assert.equal(z[0].primary, true); assert.equal(z[0].x, 1280);
   assert.equal(z[1].id, 7); assert.equal(z[1].x, 0); assert.equal(z[1].y, 100);
 });
+
+test('many picture / video / camera cards: spread over two displays, nothing overlaps, each stays usable', () => {
+  const items = Array.from({ length: 7 }, (_, i) => win(`p${i}`, 'secondary', 520, 400));
+  const { rects, overflow } = arrange(two, items);
+  assert.deepEqual(overflow, []);
+  assert.ok(noOverlap(rects));
+  assert.ok(Object.values(rects).every((r) => r.zone === 1 && r.w >= 320 && r.h >= 200));
+});
+
+test('a single picture card keeps its size and sits whole inside the display', () => {
+  const { rects } = arrange(one, [win('p', 'secondary', 760, 543)]);
+  assert.equal(rects.p.w, 760); assert.equal(rects.p.h, 543);
+  assert.ok(rects.p.x >= 0 && rects.p.y >= 0 && rects.p.x + rects.p.w <= 1920 && rects.p.y + rects.p.h <= 1080);
+});

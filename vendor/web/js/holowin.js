@@ -188,7 +188,7 @@ export class HoloWindow {
     if (document.fullscreenElement === this.el) { await document.exitFullscreen().catch(() => {}); return; }
     if (this.maximised) { this.setMax(false); return; }
     this.focus();
-    if (this.el.requestFullscreen && navigator.userActivation?.isActive !== false) {
+    if (!document.documentElement.hasAttribute('data-jd-desktop') && this.el.requestFullscreen && navigator.userActivation?.isActive !== false) {   // desktop: the shell fills the display itself (no HTML fullscreen)
       try { await this.el.requestFullscreen(); return; } catch { /* fall back below */ }
     }
     this.setMax(true);
@@ -216,6 +216,7 @@ export class HoloWindow {
     if (!full) { this.el.classList.remove('idle'); clearTimeout(this.idleTimer); } else this.wake?.();
     if (this.btnFull) { this.btnFull.replaceChildren(icon(full ? ICON.exit : ICON.full)); this.btnFull.title = full ? 'Leave full screen (F)' : 'Full screen (F)'; this.btnFull.setAttribute('aria-label', full ? 'Leave full screen' : 'Full screen'); }
     if (this.onFull) this.onFull(full);
+    document.documentElement.toggleAttribute('data-jd-full', [...wins.values()].some((w) => w.full));   // the shell watches this (overlay / window full screen)
     this.el.dispatchEvent(new CustomEvent('hw-resize'));
     changed(this, 'full');
   }
@@ -236,7 +237,7 @@ export class HoloWindow {
 
   close() {
     if (this.closed) return;
-    this.closed = true; wins.delete(this.id);
+    this.closed = true; wins.delete(this.id); document.documentElement.toggleAttribute('data-jd-full', [...wins.values()].some((w) => w.full));
     document.removeEventListener('fullscreenchange', this.onFsChange);
     clearTimeout(this.idleTimer); clearTimeout(this.flagTimer);
     if (document.fullscreenElement === this.el) document.exitFullscreen().catch(() => {});

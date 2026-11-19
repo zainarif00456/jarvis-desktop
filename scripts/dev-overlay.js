@@ -49,6 +49,23 @@ const file = { id: 'f1', name: 'hologram-test.png', mime: 'image/png', owner: 'j
     await en('x1', { type: 'terminal', cwd: '~', command: 'sleep 3; echo done', stdout: 'done\n', exit: 0 });
     return console.log('exec cards pushed');
   }
+  if (what === 'cards' || what === 'single' || what === 'sheet' || what === 'full' || what === 'unfull') {
+    // hologram cards: node scripts/dev-overlay.js DIR cards   3+ pictures, a video, two cameras (needs scripts/dev-assets/make-assets.sh; fake server)
+    //                                              single | sheet (the 4x2 contact sheet alone)   full <win id> | unfull <win id>   (screen.control full_screen / exit_full_screen)
+    if (what === 'full' || what === 'unfull') return console.log(await push({ type: 'screen_cmd', cmd_id: `f${Date.now()}`, action: what === 'full' ? 'maximise' : 'unmaximise', target: process.argv[4] || 'file-sheet', args: {} }));
+    if (!process.env.NO_APP && process.env.MAIN_ACTION !== 'none') { await dev({ cmd: 'main', action: process.env.MAIN_ACTION || 'minimize' }); await sleep(600); }
+    const now = new Date().toISOString();
+    const f = (id, name, mime, size) => ({ id, name, mime, owner: 'jarvis', size, created_at: now, description: name });
+    const files = [f('f1', 'hologram-test.png', 'image/png', 33975), f('img2', 'gradient.png', 'image/png', 45397), f('img3', 'portrait-plasma.png', 'image/png', 4761982), f('img4', 'wide.png', 'image/png', 26133), f('sheet', 'jackets-all.png', 'image/png', 5480000), f('vid1', 'clip.mp4', 'video/mp4', 843544)];
+    for (const x of files) await push({ type: 'file_added', file: x });
+    await push({ type: 'cameras', cameras: [{ id: 'cam1', name: 'Front door', kind: 'camera', state: 'live' }, { id: 'cam2', name: 'Garage', kind: 'camera', state: 'live' }] });
+    const open = (id) => push({ type: 'screen_cmd', cmd_id: `o-${id}`, action: 'open', target: null, args: { what: 'file', id } });
+    if (what === 'sheet') { await open('sheet'); return console.log('sheet opened'); }
+    if (what === 'single') { await open('img2'); return console.log('single opened'); }
+    for (const id of ['f1', 'img2', 'img3', 'vid1']) { await open(id); await sleep(250); }
+    await push({ type: 'camera_open', ids: ['cam1', 'cam2'], focus: 'cam1' });
+    return console.log('cards pushed');
+  }
   if (what === 'clear') {
     await push({ type: 'screen_cmd', cmd_id: 'c9', action: 'close_all', args: {} });
     await push({ type: 'terminal_closed', id: 't1' }); await push({ type: 'briefing_cleared', ids: ['b1'] });

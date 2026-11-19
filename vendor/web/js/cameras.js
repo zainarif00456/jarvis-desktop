@@ -4,6 +4,7 @@
 import { el } from './util.js';
 import { HoloWindow, windows } from './holowin.js';
 import { LivePlayer } from './player.js';
+import { CameraCards } from './cards.js';
 
 const WALL_ID = 'cameras';
 const ADD_ID = 'camera-add';
@@ -33,7 +34,7 @@ const ICONS = {
 const btn = (cls, icon, label, onclick) => el('button', { type: 'button', class: `cw-b ${cls}`, 'aria-label': label, title: label, onclick }, svgIcon(ICONS[icon]), el('span', { class: 'cw-bl', text: label }));
 const clockText = () => new Date().toLocaleTimeString([], { hour12: false });
 
-class MainView {
+export class MainView {
   constructor(deck, camera) {
     this.deck = deck; this.camera = camera; this.recStart = 0; this.raf = 0;
     this.nameEl = el('b', { class: 'cw-name', text: camera.name });
@@ -171,6 +172,7 @@ class MainView {
   fullView() {
     const node = this.view;
     if (document.fullscreenElement === node) { document.exitFullscreen().catch(() => {}); return; }
+    if (this.deck.cards?.cards.has(this.camera.id)) { this.deck.cards.toggleFull(this.camera.id); return; }
     (node.requestFullscreen ? node.requestFullscreen() : Promise.reject()).catch(() => this.deck.wall?.win.toggleFull());
   }
 }
@@ -198,12 +200,14 @@ class Tile {
 export class CameraDeck {
   constructor({ toast, send }) {
     this.toast = toast; this.send = send; this.cameras = []; this.wall = null; this.ffmpeg = true;
+    this.cards = new CameraCards(this, MainView);   // desktop patch: every camera is its own card
   }
 
   byId(id) { return this.cameras.find((c) => c.id === id); }
 
   setCameras(list, ffmpegOk) {
     this.cameras = list || [];
+    this.cards?.sync();
     if (ffmpegOk !== undefined) this.ffmpeg = ffmpegOk;
     const wall = this.wall;
     if (!wall || wall.win.closed) return;
@@ -225,13 +229,7 @@ export class CameraDeck {
     if (!this.cameras.length) { this.detectThenOpen(ids, focus); return; }
     const want = (ids && ids.length ? ids : this.cameras.map((c) => c.id)).filter((id) => this.byId(id));
     if (!want.length) { this.toast('Those cameras are not set up.'); return; }
-    let wall = this.wall;
-    if (!wall || wall.win.closed) wall = this.createWall();
-    for (const id of want) wall.ids.add(id);
-    wall.focus = focus && this.byId(focus) ? focus : (wall.focus && wall.ids.has(wall.focus) ? wall.focus : want[0]);
-    if (wall.win.minimised) wall.win.restore();
-    wall.win.focus();
-    this.renderWall();
+    for (const id of want) this.cards.open(id, id === focus);   // desktop patch: one card each, live side by side
   }
 
   /** Nothing is set up: detect what is plugged in or on the network, then open it. */
@@ -331,7 +329,7 @@ export class CameraDeck {
     this.toast(r.ok ? `${camera.name} removed` : 'Could not remove it');
   }
 
-  close() { windows.get(WALL_ID)?.close(); }
+  close() { windows.get(WALL_ID)?.close(); this.cards.closeAll(); }
 
   // ---- adding cameras
   openAdd() {

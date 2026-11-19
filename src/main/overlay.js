@@ -23,7 +23,7 @@ function computeZones(displays, primaryId, union) {
   return z.sort((a, b) => (b.primary - a.primary) || (b.w * b.h - a.w * a.h));
 }
 
-function createOverlay({ getMain, getView, enabled, log }) {
+function createOverlay({ getMain, getView, enabled, log, onFloat }) {
   let ov = null, pollTimer = null, capturing = false, pressed = false, floating = false, deckActive = false, suppressed = false, exitTimer = null, evalTimer = null, lastRects = [];
   const mac = process.platform === 'darwin';   // (mac only: the window level / all-workspaces setup below)
 
@@ -76,7 +76,7 @@ function createOverlay({ getMain, getView, enabled, log }) {
     clearInterval(pollTimer); pollTimer = setInterval(poll, 33);
     ov.showInactive();                                  // never takes keyboard focus
     ov.setAlwaysOnTop(true, 'screen-saver');
-    log('overlay: floating');
+    log('overlay: floating'); onFloat?.(true);
   }
   function leave() {
     clearTimeout(exitTimer); exitTimer = null;
@@ -89,7 +89,7 @@ function createOverlay({ getMain, getView, enabled, log }) {
       main.contentView.addChildView(view); view.setBackgroundColor('#010509');
       const [w, h] = main.getContentSize(); view.setBounds({ x: 0, y: 0, width: w, height: h });
     }
-    log('overlay: back in the window');
+    log('overlay: back in the window'); onFloat?.(false);
   }
 
   function mainInFront() {

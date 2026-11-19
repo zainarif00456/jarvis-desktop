@@ -13,4 +13,6 @@ COMMIT="$(git -C "$SRC_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 DIRTY="$(git -C "$SRC_ROOT" status --porcelain -- clients/web 2>/dev/null | wc -l | tr -d ' ')"
 VER="$(grep -m1 '^VERSION' "$SRC_ROOT/server/jarvis/gateway/app.py" 2>/dev/null | sed 's/.*"\(.*\)".*/\1/' || true)"
 node "$HERE/scripts/write-manifest.js" "$DST" "$HERE/vendor/manifest.json" "$COMMIT" "${VER:-unknown}" "$DIRTY"
+# the desktop patch layer (cards, full screen): vendor/manifest.json above stays the PRISTINE source; patches/apply.js writes vendor/patched.json
+node "$HERE/patches/apply.js" "$DST" || { echo "re-vendor done, but the desktop patch no longer applies: update patches/apply.js (see patches/README.md)" >&2; exit 1; }
 echo "vendored $(find "$DST" -type f | wc -l) files from $SRC (commit $COMMIT, uncommitted changes under clients/web: $DIRTY)"

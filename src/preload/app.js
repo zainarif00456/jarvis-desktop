@@ -99,7 +99,16 @@ if (location.protocol === 'file:') {
   // A button went down on a portal (the window is taking the mouse): keep taking it until released, even if a drag leaves the portal.
   window.addEventListener('pointerdown', () => { if (floating) ipcRenderer.send('desktop:overlay-pressed', true); }, true);
   for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { if (floating) ipcRenderer.send('desktop:overlay-pressed', false); }, true);
+  // Full screen of a card (the page sets data-jd-full while one is full): the shell makes the window / the display's overlay follow.
+  // data-jd-desktop tells the page not to use HTML fullscreen (it would not work over other apps).
+  ipcRenderer.on('desktop:escape', () => {   // Esc while a card is full screen over other apps (grabbed by the shell, the overlay has no keyboard focus)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+  });
+  let fullNow = false;
+  const syncFull = () => { const on = document.documentElement.hasAttribute('data-jd-full'); if (on !== fullNow) { fullNow = on; ipcRenderer.send('desktop:full', on); } };
   window.addEventListener('DOMContentLoaded', () => {
+    document.documentElement.setAttribute('data-jd-desktop', '');
+    new MutationObserver(syncFull).observe(document.documentElement, { attributes: true, attributeFilter: ['data-jd-full'] });
     report();
     const t = document.getElementById('s-mute');
     if (t) new MutationObserver(report).observe(t, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
