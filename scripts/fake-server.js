@@ -41,7 +41,8 @@ srv.on('upgrade', (req, sock) => {
   const acc = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n\r\n`);
   console.log('ws', req.url, 'cookie=', req.headers.cookie, 'origin=', req.headers.origin);
-  sock.on('data', () => {}); sock.on('error', () => clients.delete(sock)); sock.on('close', () => clients.delete(sock));
+  // answer the page's JSON ping (net.js closes a socket that does not pong within 20 s)
+  sock.on('data', (d) => { try { if ((d[0] & 15) === 1 && (d[1] & 127) < 126 && d[1] & 128) { const n = d[1] & 127, k = d.subarray(2, 6), t = Buffer.from(d.subarray(6, 6 + n).map((b, i) => b ^ k[i % 4])).toString(); if (JSON.parse(t).type === 'ping') sock.write(frame(JSON.stringify({ type: 'pong' }))); } } catch { /* not a ping */ } }); sock.on('error', () => clients.delete(sock)); sock.on('close', () => clients.delete(sock));
   if (req.url.startsWith('/ws/session')) { clients.add(sock); sock.write(frame(JSON.stringify(welcome))); return; }
   if (req.url.startsWith('/ws/terminal/')) {
     sock.write(frame(JSON.stringify({ type: 'info', terminal: { id: req.url.split('/').pop().split('?')[0], title: 'deploy.sh', cwd: '~/jarvis' } })));

@@ -18,7 +18,7 @@ proves this (it fails if any vendored file differs from the manifest or from the
 | 10 | `src/main/main.js` (`GlobalShortcutsPortal` switch) | On Wayland only: enable Chromium's xdg-desktop-portal global shortcut support. | Plain global shortcuts do not work on Wayland. Not verified (this laptop is X11). |
 
 ## Overlay (no change to the web code)
-The client page now lives in a `WebContentsView` so it can be shown in a transparent overlay window (`src/main/overlay.js`, `src/main/overlay.css`, `docs/OVERLAY.md`). Injected CSS hides the stage furniture while floating; the preload only reads the page (deck active, portal rectangles). Browser Fullscreen is denied while floating.
+The client page now lives in a `WebContentsView` so it can be shown in a transparent overlay window (`src/main/overlay.js`, `src/main/overlay.css`, `docs/OVERLAY.md`). Injected CSS hides the stage furniture while floating; the preload only reads the page (deck active, portal rectangles). Browser Fullscreen is denied while floating. `src/preload/overlay-page.js` (+ `src/main/arrange.js`) is run inside the page by the preload: a janitor for stuck cards / stale pointer frame, and the per-display layout while floating; it reads and positions DOM elements only (inline styles, restored on leaving). `overlay.css` also shows rail pictures whole (`object-fit: contain`).
 
 ## Not adapted (deliberately)
 - `localStorage` keys (`jarvis.*`) live in the app's own Electron profile, keyed by the loopback origin. The gateway reuses its last port (saved as `gatewayPort`) so the origin, and therefore portal positions, fx tier and volume, persist between launches. If that port is taken at launch a new one is chosen and those settings start fresh once.

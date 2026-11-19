@@ -268,6 +268,9 @@ ipcMain.on('desktop:mute-result', (_e, r) => {
 // ---- audio: policy for the page's microphone / speaker (src/preload/audio-shim.js)
 const AUDIO_SHIM = fs.readFileSync(path.join(ROOT, 'src', 'preload', 'audio-shim.js'), 'utf8');
 ipcMain.on('desktop:audio-shim', (e) => { e.returnValue = onGateway(e.sender) ? AUDIO_SHIM : ''; });
+// ---- overlay page script: janitor + per-display layout (src/main/arrange.js + src/preload/overlay-page.js), run inside the page
+const OVERLAY_PAGE = fs.readFileSync(path.join(ROOT, 'src', 'main', 'arrange.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'src', 'preload', 'overlay-page.js'), 'utf8');
+ipcMain.on('desktop:overlay-page', (e) => { e.returnValue = onGateway(e.sender) ? OVERLAY_PAGE : ''; });
 ipcMain.handle('desktop:audio-config', async (e) => {
   if (!onGateway(e.sender)) return null;
   const d = await audio.listDevices();
@@ -321,7 +324,7 @@ app.whenReady().then(async () => {
   registerHotkey();
   startHealthLoop();
   if (store.get('configured')) await loadApp(); else loadSettings('first-run');
-  if (process.env.JARVIS_DESKTOP_DEV) require('./dev-control').start({ dir: app.getPath('userData'), log, state: () => ({ floating: overlay.floating, suppressed: overlay.suppressed, rects: overlay.rects, mainVisible: !!win?.isVisible(), mainMinimized: !!win?.isMinimized(), mainFocused: !!win?.isFocused(), overlayBounds: overlay.window?.getBounds() || null, overlayVisible: !!overlay.window?.isVisible() }), main: (a) => { if (!win) return; if (a === 'minimize') win.minimize(); else if (a === 'hide') win.hide(); else if (a === 'show') showWindow(); else if (a === 'settings') { showWindow(); loadSettings(); } }, hotkey: () => overlay.toggleSuppressed(), evalIn: (code, target) => (target === 'settings' ? win?.webContents : appWc())?.executeJavaScript(code) });
+  if (process.env.JARVIS_DESKTOP_DEV) require('./dev-control').start({ dir: app.getPath('userData'), log, state: () => ({ floating: overlay.floating, suppressed: overlay.suppressed, rects: overlay.rects, mainVisible: !!win?.isVisible(), mainMinimized: !!win?.isMinimized(), mainFocused: !!win?.isFocused(), overlayBounds: overlay.window?.getBounds() || null, overlayVisible: !!overlay.window?.isVisible() }), main: (a) => { if (!win) return; if (a === 'minimize') win.minimize(); else if (a === 'hide') win.hide(); else if (a === 'show') showWindow(); else if (a === 'settings') { showWindow(); loadSettings(); } }, hotkey: () => overlay.toggleSuppressed(), displays: (list) => overlay.setFakeDisplays(list && list.map((d) => ({ id: d.id, primary: !!d.primary, bounds: { x: d.x, y: d.y, width: d.width, height: d.height } }))), capture: async (f) => { const img = await appWc().capturePage(); fs.writeFileSync(f, img.toPNG()); return f; }, evalIn: (code, target) => (target === 'settings' ? win?.webContents : appWc())?.executeJavaScript(code) });
   if (process.env.JARVIS_DESKTOP_AUTOQUIT_MS) setTimeout(quit, Number(process.env.JARVIS_DESKTOP_AUTOQUIT_MS));
 });
 app.on('before-quit', () => { quitting = true; });

@@ -4,7 +4,7 @@
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
-function start({ dir, log, state, main, hotkey, evalIn }) {
+function start({ dir, log, state, main, hotkey, evalIn, displays, capture }) {
   const sock = path.join(dir, 'dev.sock');
   try { fs.rmSync(sock, { force: true }); } catch { /* none */ }
   const srv = net.createServer((c) => {
@@ -20,6 +20,8 @@ function start({ dir, log, state, main, hotkey, evalIn }) {
           else if (m.cmd === 'main') { main(m.action); out = { ok: true }; }
           else if (m.cmd === 'hotkey') out = { suppressed: hotkey() };
           else if (m.cmd === 'eval') out = { result: await evalIn(m.code, m.target) };
+          else if (m.cmd === 'displays') { displays(m.list || null); out = { ok: true }; }   // [{id,x,y,width,height,primary?}] or null = the real ones
+          else if (m.cmd === 'capture') out = { file: await capture(m.file) };           // PNG of the page (the whole overlay, also the part off the real screen)
           else out = { error: 'unknown' };
         } catch (e) { out = { error: e.message }; }
         c.write(JSON.stringify(out) + '\n'); })();

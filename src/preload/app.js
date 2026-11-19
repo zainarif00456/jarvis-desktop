@@ -25,6 +25,12 @@ if (location.protocol === 'file:') {
       webFrame.executeJavaScript(src);
     }
   } catch { /* the page then uses the system default devices */ }
+  // Janitor (stuck cards, stale drag frame) and per-display layout of the floating cards: src/preload/overlay-page.js, run inside the page.
+  try { const src = ipcRenderer.sendSync('desktop:overlay-page'); if (src) webFrame.executeJavaScript(src); } catch { /* the page then lays itself out */ }
+  ipcRenderer.on('desktop:overlay-zones', (_e, z) => {   // the displays, in window coordinates (read by the page script)
+    const set = () => document.documentElement.setAttribute('data-jd-zones', JSON.stringify(z));
+    if (document.documentElement) set(); else window.addEventListener('DOMContentLoaded', set, { once: true });
+  });
   let btn = null, last = '';
   const report = () => {
     btn = document.getElementById('s-mute'); if (!btn) return;
@@ -63,9 +69,11 @@ if (location.protocol === 'file:') {
   // portals (the window takes the mouse only while the cursor is over one). Reads the page, never changes it.
   // Portals and live execution cards are the overlay. The orb/shared-file rail is part of the
   // voice stage and must stay inside the app; in particular #holo is not a portal.
-  const SOLID = '#hw-layer .hw:not(.minimised), #hw-tray .hw-chip, #exec-layer .xc:not(.xc-parked), #exec-layer .xl-ticker:not([hidden]), #briefing-pop:not([hidden]), #approval-pop:not([hidden])';
+  // (the debrief window is a full-screen frameless host: only its cards count; minimised-window chips are not shown while floating)
+  const SOLID = '#hw-layer .hw:not(.minimised):not(.k-debrief), #hw-layer .db-pop, #exec-layer .xc:not(.xc-parked), #exec-layer .xl-ticker:not([hidden]), #briefing-pop:not([hidden]), #approval-pop:not([hidden])';
+  const ACTIVE = SOLID;
   let floating = false, active = null, rectKey = '';
-  const deckActive = () => !!document.querySelector('#hw-layer .hw:not(.minimised), #hw-tray .hw-chip, #exec-layer .xc:not(.xc-parked), #exec-layer .xl-ticker:not([hidden]), #briefing-pop:not([hidden]), #approval-pop:not([hidden])');
+  const deckActive = () => !!document.querySelector(ACTIVE);
   const rects = () => {
     const out = [];
     for (const n of document.querySelectorAll(SOLID)) {

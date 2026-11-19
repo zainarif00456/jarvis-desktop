@@ -5,9 +5,23 @@
 // transparent, frameless, always-on-top, non-focusable window that covers the display, so the web client's own
 // CSS and code draw the portals over the other applications. Nothing is re-created: same WebSocket, same
 // microphone. Overlay CSS keeps the voice stage, including the orb, in the main window. Moving a view between windows does not reload it.
+// The window spans ALL displays (one page cannot live in two windows); src/preload/overlay-page.js lays the floating things out per display
+// (tool / terminal cards on the primary, presentations / briefings / pictures on a second display when there is one), see src/main/arrange.js.
 const { BrowserWindow, screen } = require('electron');
 
 const DISSOLVE_MS = 1100;   // allow closing portal effects to finish before hiding the overlay
+
+// Pure helpers (unit tested): the overlay window covers the union of all displays; zones are the displays in window coordinates,
+// the primary first, then the others from largest to smallest.
+function unionBounds(displays) {
+  const x1 = Math.min(...displays.map((d) => d.bounds.x)), y1 = Math.min(...displays.map((d) => d.bounds.y));
+  const x2 = Math.max(...displays.map((d) => d.bounds.x + d.bounds.width)), y2 = Math.max(...displays.map((d) => d.bounds.y + d.bounds.height));
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+}
+function computeZones(displays, primaryId, union) {
+  const z = displays.map((d) => ({ id: d.id, x: d.bounds.x - union.x, y: d.bounds.y - union.y, w: d.bounds.width, h: d.bounds.height, primary: d.id === primaryId }));
+  return z.sort((a, b) => (b.primary - a.primary) || (b.w * b.h - a.w * a.h));
+}
 
 function createOverlay({ getMain, getView, enabled, log }) {
   let ov = null, pollTimer = null, capturing = false, pressed = false, floating = false, deckActive = false, suppressed = false, exitTimer = null, evalTimer = null, lastRects = [];
@@ -26,16 +40,17 @@ function createOverlay({ getMain, getView, enabled, log }) {
     ov.on('closed', () => { ov = null; floating = false; });
     return ov;
   }
-  function displayBounds() {
-    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    return d.bounds;
-  }
+  let fakeDisplays = null;   // dev only (dev-control 'displays'): pretend a second display exists, to test the layout without moving the real screens
+  const displays = () => fakeDisplays || screen.getAllDisplays();
+  const primaryId = () => (fakeDisplays ? (fakeDisplays.find((d) => d.primary) || fakeDisplays[0]).id : screen.getPrimaryDisplay().id);
   function fit() {
     if (!floating || !ov || ov.isDestroyed()) return;
-    const b = displayBounds();
+    const ds = displays(), b = unionBounds(ds);
     ov.setBounds(b);
-    const v = getView(); if (v) v.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
+    const v = getView(); if (v) { v.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); v.webContents.send('desktop:overlay-zones', computeZones(ds, primaryId(), b)); }
   }
+  const onDisplays = () => { if (floating) { log('overlay: displays changed', displays().length); fit(); setTimeout(fit, 400); } };   // twice: X11 reports the new geometry in two steps
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, onDisplays);
   // Click-through without clipping the picture: X11 has no input-only shape in Electron (setShape also clips what is drawn, which would
   // cut away the orb and its tendrils), and `forward` only exists on macOS/Windows. So the window ignores the mouse and the main process
   // watches the cursor: over a portal (or while a button pressed on one is still down) the window takes the mouse, otherwise it lets it through.
@@ -101,8 +116,9 @@ function createOverlay({ getMain, getView, enabled, log }) {
     setRects: applyShape,
     pressed(on) { pressed = !!on; poll(); },
     toggleSuppressed() { suppressed = !suppressed; evaluate(); return suppressed; },
-    fit,
+    fit, onDisplays,
+    setFakeDisplays(list) { fakeDisplays = list; onDisplays(); },
     destroy() { leave(); if (ov && !ov.isDestroyed()) ov.destroy(); ov = null; },
   };
 }
-module.exports = { createOverlay };
+module.exports = { createOverlay, unionBounds, computeZones };
