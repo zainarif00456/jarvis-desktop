@@ -57,6 +57,11 @@ test('gateway', async (t) => {
     assert.strictEqual((await get(gw.port, '/js/main.js', H)).status, 200);
     assert.strictEqual((await get(gw.port, '/..%2f..%2fpackage.json', H)).status, 403);
   });
+  await t.test('malformed percent-encoding gets 400 and does not crash the gateway', async () => {
+    assert.strictEqual((await get(gw.port, '/%E0%A4%A', H)).status, 400);
+    assert.strictEqual((await get(gw.port, '/%00', H)).status, 400);
+    assert.strictEqual((await get(gw.port, '/', H)).status, 200);
+  });
   await t.test('injects the cookie, strips Origin, forwards /api', async () => {
     const r = await get(gw.port, '/api/me', { ...H, origin: `http://127.0.0.1:${gw.port}`, cookie: 'jarvis_device=EVIL' });
     assert.strictEqual(r.status, 200);

@@ -9,7 +9,7 @@ const os = require('os');
 const httpProxy = require('http-proxy');
 
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; " +
-  "connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.map': 'application/json',
   '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.wasm': 'application/wasm' };
@@ -81,7 +81,9 @@ function createGateway(o) {
 
   const server = http.createServer((req, res) => {
     if (!hostOk(req.headers.host) || req.headers[SECRET_HEADER] !== secret) { res.writeHead(403); return res.end('forbidden'); }
-    const pathname = decodeURIComponent((req.url || '/').split('?')[0]);
+    let pathname;
+    try { pathname = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end('bad request'); }
+    if (pathname.includes('\0')) { res.writeHead(400); return res.end('bad request'); }
     if (PROXIED.test(req.url)) {
       if (req.method === 'POST' && pathname === '/api/pair') return pairBodyRewrite(req, res);
       return proxy.web(req, res, { target: o.getTarget() });

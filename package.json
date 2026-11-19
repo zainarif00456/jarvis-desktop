@@ -15,7 +15,7 @@
     "sync-web": "scripts/sync-web.sh",
     "icons": "node scripts/make-icons.js",
     "dist:linux": "electron-builder --linux AppImage deb --x64",
-    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64",
+    "dist:mac": "electron-builder --mac dmg zip --universal",
     "dist:win": "electron-builder --win nsis --x64"
   },
   "dependencies": {

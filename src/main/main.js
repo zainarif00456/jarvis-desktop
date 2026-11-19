@@ -34,9 +34,25 @@ function log(...a) {
 const onGateway = (wc) => { try { return new URL(wc.getURL()).origin === gateway.url; } catch { return false; } };
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
-app.on('second-instance', () => showWindow());
+app.on('second-instance', () => { if (store && gateway) showWindow(); });
 
 // ------------------------------------------------------------------ window
+const SETTINGS_URL = () => require('url').pathToFileURL(path.join(UI, 'settings.html')).href;
+// Navigation limits for EVERY web contents (main window and any popup): gateway origin or our own settings page only;
+// anything else is handed to the system browser (http/https) or dropped. No <webview> ever.
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('will-navigate', (e, url) => {
+    let u; try { u = new URL(url); } catch { e.preventDefault(); return; }
+    if (u.origin === gateway?.url) return;
+    if (u.protocol === 'file:' && url.split(/[?#]/)[0] === SETTINGS_URL()) return;
+    e.preventDefault();
+    if (/^https?:$/.test(u.protocol)) shell.openExternal(url);
+  });
+  wc.on('will-attach-webview', (e) => e.preventDefault());
+});
+// Settings IPC is only for our own file:// settings page.
+const fromSettings = (e) => { try { return e.senderFrame.url.split(/[?#]/)[0] === SETTINGS_URL(); } catch { return false; } };
+
 function createWindow(hidden) {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 720, minHeight: 520, show: false, backgroundColor: '#010509', title: 'Jarvis',
@@ -60,10 +76,6 @@ function createWindow(hidden) {
       if (u.protocol === 'http:' || u.protocol === 'https:') shell.openExternal(url);
     } catch { /* ignore */ }
     return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (e, url) => {
-    const u = new URL(url);
-    if (u.origin !== gateway.url && u.protocol !== 'file:') { e.preventDefault(); if (/^https?:$/.test(u.protocol)) shell.openExternal(url); }
   });
   win.webContents.on('render-process-gone', (_e, d) => log('renderer gone', d));
   win.webContents.on('console-message', (e) => { if (process.env.JARVIS_DESKTOP_DEBUG) log('[renderer]', e.message ?? e); });
@@ -153,10 +165,19 @@ function applySettings(patch) {
   if ('alwaysOnTop' in patch) { win?.setAlwaysOnTop(!!patch.alwaysOnTop); buildMenu(); }
   if ('hotkey' in patch) registerHotkey();
   if ('startOnLogin' in patch) {
-    try { app.setLoginItemSettings({ openAtLogin: !!patch.startOnLogin, args: ['--hidden'] }); } catch (e) { log('login item failed', e.message); }
+    try { setAutostart(!!patch.startOnLogin); } catch (e) { log('login item failed', e.message); }
   }
   refreshTray();
   return prev;
+}
+// Electron's login-item API does nothing on Linux, so write an XDG autostart entry there.
+function setAutostart(on) {
+  if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  const f = path.join(os.homedir(), '.config', 'autostart', 'jarvis-desktop.desktop');
+  if (!on) { fs.rmSync(f, { force: true }); return; }
+  const exe = process.env.APPIMAGE || process.execPath;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Jarvis Desktop\nExec="${exe}" --hidden\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`);
 }
 function publicSettings() {
   const base = store.get('baseUrl');
@@ -180,12 +201,14 @@ function startHealthLoop() {
   healthTimer = setInterval(tick, 5000);
 }
 
-ipcMain.handle('settings:get', () => publicSettings());
-ipcMain.handle('settings:test', async (_e, url) => {
+ipcMain.handle('settings:get', (e) => (fromSettings(e) ? publicSettings() : null));
+ipcMain.handle('settings:test', async (e, url) => {
+  if (!fromSettings(e)) return { state: 'invalid', detail: 'forbidden' };
   try { const base = normalizeBaseUrl(url); return { base, ...(await probe(base, store.getToken(base))) }; }
   catch (e) { return { state: 'invalid', detail: e.message }; }
 });
-ipcMain.handle('settings:save', (_e, patch) => {
+ipcMain.handle('settings:save', (e, patch) => {
+  if (!fromSettings(e)) return { ok: false, error: 'forbidden' };
   const clean = {};
   try {
     if ('baseUrl' in patch) clean.baseUrl = normalizeBaseUrl(patch.baseUrl);
@@ -196,14 +219,15 @@ ipcMain.handle('settings:save', (_e, patch) => {
   applySettings(clean);
   return { ok: true, settings: publicSettings() };
 });
-ipcMain.handle('settings:pair', async (_e, { baseUrl, code, name }) => {
+ipcMain.handle('settings:pair', async (e, { baseUrl, code, name }) => {
+  if (!fromSettings(e)) return { ok: false, error: 'forbidden' };
   let base; try { base = normalizeBaseUrl(baseUrl); } catch (e) { return { ok: false, error: e.message }; }
   const r = await pair(base, code, name || `Jarvis Desktop (${os.hostname()})`);
   if (r.ok) { store.setToken(r.token, base); log('paired with', base); return { ok: true }; }
   return r;
 });
-ipcMain.handle('settings:forget', (_e, baseUrl) => { try { store.clearToken(normalizeBaseUrl(baseUrl || store.get('baseUrl'))); } catch { store.clearToken(); } log('device token forgotten'); return publicSettings(); });
-ipcMain.handle('settings:open-app', async () => { await loadApp(); return { state: serverStatus.state }; });
+ipcMain.handle('settings:forget', (e, baseUrl) => { if (!fromSettings(e)) return null; try { store.clearToken(normalizeBaseUrl(baseUrl || store.get('baseUrl'))); } catch { store.clearToken(); } log('device token forgotten'); return publicSettings(); });
+ipcMain.handle('settings:open-app', async (e) => { if (!fromSettings(e)) return { state: 'forbidden' }; await loadApp(); return { state: serverStatus.state }; });
 ipcMain.on('desktop:mute-state', (e, s) => {
   if (!onGateway(e.sender)) return;
   callMuted = { muted: !!s.muted, enabled: !!s.enabled }; refreshTray();
@@ -212,7 +236,7 @@ ipcMain.on('desktop:mute-result', (_e, r) => {
   log('mute result', r);
   if (r.done && store.get('notifications') && Notification.isSupported() && !win?.isFocused()) new Notification({ title: 'Jarvis', body: r.muted ? 'Microphone muted' : 'Microphone live', silent: true }).show();
 });
-ipcMain.on('desktop:open-settings', () => { loadSettings(); });
+ipcMain.on('desktop:open-settings', (e) => { if (onGateway(e.sender)) loadSettings(); });
 ipcMain.handle('desktop:status', () => serverStatus);
 
 // ------------------------------------------------------------------ boot

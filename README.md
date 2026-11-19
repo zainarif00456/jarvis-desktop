@@ -67,3 +67,11 @@ npm run dist:linux        # dist/*.AppImage + dist/*.deb
 node scripts/fake-server.js 8765   # stand-in paired server for UI checks without touching the real server
 ```
 CI: `.github/workflows/build.yml` (Linux, macOS universal ad-hoc, Windows).
+
+## Audit notes (2026-11-19)
+
+Checked on Kali (GNOME, **X11** session, `XDG_SESSION_TYPE=x11`): launch, loopback gateway, global hotkey (Ctrl+Shift+M fired through xdotool under Xvfb and reached the page; outside a call the result is "not in a call"), tests (9 pass). Not verified: a real call, the tray icon in GNOME (needs the AppIndicator extension; without it "close to tray" hides the window with no visible icon, so relaunching the app brings it back), Wayland, macOS and Windows builds.
+
+Hardening added in the audit: malformed URLs no longer crash the gateway, navigation is limited for every window (gateway origin or the settings page only), settings IPC only answers the settings page, the page CSP no longer allows connections to other hosts, "Start on login" now works on Linux (XDG autostart entry), a second launch during startup no longer crashes.
+
+Known gaps: `safeStorage.isEncryptionAvailable` is deprecated in Electron 45 (still works); Electron fuses are not flipped; macOS build is ad-hoc signed and unverified until built on a Mac or by CI.
