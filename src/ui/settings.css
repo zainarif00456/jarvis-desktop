@@ -19,3 +19,6 @@ button.primary { background:var(--ai); color:#021018; border-color:var(--ai); fo
 .pill { padding:3px 10px; border-radius:99px; border:1px solid var(--line); color:var(--mute); } .pill.ok { color:var(--ok); border-color:var(--ok); }
 .banner { padding:10px 14px; border-radius:10px; border:1px solid var(--bad); background:#2a0f12; color:#ffd3d3; margin-bottom:8px; } .banner.info { border-color:var(--ai); background:#06202d; color:var(--ink); }
 .actions { display:flex; align-items:center; gap:14px; margin-top:16px; } footer { margin-top:22px; color:var(--mute); font-size:12px; }
+
+select { flex:1; min-width:0; background:#030d14; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:inherit; }
+select:focus { outline:2px solid var(--ai); border-color:transparent; }

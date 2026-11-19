@@ -26,7 +26,27 @@ async function refresh() {
   else if (cfg.hotkeyState?.registered) say('hk-out', `Global hotkey active: ${cfg.hotkeyState.accelerator}`, 'ok');
   $('about').textContent = `Jarvis Desktop ${cfg.appVersion} · ${cfg.platform}${cfg.sessionType ? ' / ' + cfg.sessionType : ''} · UI vendored from Jarvis ${cfg.uiManifest.serverVersion || '?'} (${(cfg.uiManifest.sourceCommit || '').slice(0, 8)})`;
   if (!$('devname').value) $('devname').value = 'Jarvis Desktop';
+  await fillAudio();
 }
+const AUDIO_OPTS = {
+  audioInput: [['auto', 'Automatic: laptop / non-Bluetooth microphone (recommended)'], ['laptop', 'Laptop microphone (never Bluetooth)'], ['system', 'Follow the system default (may switch earbuds to call mode)']],
+  audioOutput: [['auto', 'Automatic: system default output'], ['laptop', 'Laptop speakers (never Bluetooth)'], ['system', 'Follow the system default']],
+};
+async function fillAudio() {
+  let d = { sinks: [], sources: [] }; try { d = (await window.jd.audioDevices()) || d; } catch { /* none */ }
+  for (const [id, list] of [['audioInput', d.sources], ['audioOutput', d.sinks]]) {
+    const sel = $(id), want = cfg?.[id] || 'auto'; sel.textContent = '';
+    const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+    for (const [v, t] of AUDIO_OPTS[id]) add(v, t);
+    for (const x of list) add(x.label, x.label + (x.bluetooth ? ' (Bluetooth)' : ''));
+    if (![...sel.options].some((o) => o.value === want)) add(want, want + ' (not connected now)');
+    sel.value = want;
+  }
+  say('audio-out', d.error ? `Device list unavailable (${d.error}); automatic mode still works.` : '');
+}
+$('audio-laptop').onclick = () => { $('audioInput').value = 'laptop'; $('audioOutput').value = 'laptop'; say('audio-out', 'Laptop speakers and microphone selected. Press Save to apply.', 'ok'); };
+$('audio-reset').onclick = () => { $('audioInput').value = 'auto'; $('audioOutput').value = 'auto'; say('audio-out', 'Automatic selected. Press Save to apply.', 'ok'); };
+$('audio-refresh').onclick = fillAudio;
 async function test() {
   say('test-out', 'Testing…'); const r = await window.jd.test($('base').value);
   const [m, c] = describe(r); say('test-out', m, c); return r;
@@ -52,7 +72,8 @@ function recorder(id, clearId, outId) {
 recorder('hotkey', 'hk-clear', 'hk-out'); recorder('overlayHotkey', 'ohk-clear', 'ohk-out');
 $('save').onclick = async () => {
   const r = await window.jd.save({ baseUrl: $('base').value, hotkey: $('hotkey').value, alwaysOnTop: $('alwaysOnTop').checked, closeToTray: $('closeToTray').checked,
-    startOnLogin: $('startOnLogin').checked, notifications: $('notifications').checked, overlay: $('overlay').checked, overlayHotkey: $('overlayHotkey').value });
+    startOnLogin: $('startOnLogin').checked, notifications: $('notifications').checked, overlay: $('overlay').checked, overlayHotkey: $('overlayHotkey').value,
+    audioInput: $('audioInput').value, audioOutput: $('audioOutput').value });
   if (!r.ok) return say('save-out', r.error, 'bad');
   cfg = r.settings; say('save-out', 'Saved. Connecting…', 'ok');
   const o = await window.jd.openApp();

@@ -27,6 +27,15 @@
   </section>
 
   <section>
+    <h2>Audio</h2>
+    <p class="hint">Bluetooth earbuds work well for listening, but using their microphone forces them into a call mode that can be silent on some computers. By default Jarvis listens through a non-Bluetooth microphone and speaks through the system default output. Changes apply to a running call within a second.</p>
+    <label class="row"><span>Microphone</span><select id="audioInput"></select></label>
+    <label class="row"><span>Speaker</span><select id="audioOutput"></select></label>
+    <div class="row"><button id="audio-laptop" type="button">Use laptop speakers and mic</button><button id="audio-reset" type="button" class="ghost">Automatic</button><button id="audio-refresh" type="button" class="ghost">Refresh list</button></div>
+    <div id="audio-out" class="out"></div>
+  </section>
+
+  <section>
     <h2>Desktop</h2>
     <label class="row"><span>Mute / unmute hotkey</span><input id="hotkey" type="text" readonly placeholder="click, then press keys"><button id="hk-clear" type="button" class="ghost">Clear</button></label>
     <div id="hk-out" class="out"></div>

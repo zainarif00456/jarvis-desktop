@@ -7,6 +7,7 @@ const { Store, normalizeBaseUrl } = require('./store');
 const { createGateway } = require('./gateway');
 const { probe, pair } = require('./server-probe');
 const { createOverlay } = require('./overlay');
+const audio = require('./audio');
 
 const ROOT = path.join(__dirname, '..', '..');
 const UI = path.join(ROOT, 'src', 'ui');
@@ -240,9 +241,11 @@ ipcMain.handle('settings:save', (e, patch) => {
     for (const k of ['alwaysOnTop', 'startOnLogin', 'closeToTray', 'notifications', 'overlay']) if (k in patch) clean[k] = !!patch[k];
     if ('hotkey' in patch) clean.hotkey = String(patch.hotkey || '').trim();
     if ('overlayHotkey' in patch) clean.overlayHotkey = String(patch.overlayHotkey || '').trim();
+    for (const k of ['audioInput', 'audioOutput']) if (k in patch) clean[k] = audio.cleanChoice(patch[k]);
     clean.configured = true;
   } catch (e) { return { ok: false, error: e.message }; }
   applySettings(clean);
+  if ('audioInput' in clean || 'audioOutput' in clean) appWc()?.send('desktop:audio-config-changed');
   return { ok: true, settings: publicSettings() };
 });
 ipcMain.handle('settings:pair', async (e, { baseUrl, code, name }) => {
@@ -262,6 +265,16 @@ ipcMain.on('desktop:mute-result', (_e, r) => {
   log('mute result', r);
   if (r.done && store.get('notifications') && Notification.isSupported() && !win?.isFocused()) new Notification({ title: 'Jarvis', body: r.muted ? 'Microphone muted' : 'Microphone live', silent: true }).show();
 });
+// ---- audio: policy for the page's microphone / speaker (src/preload/audio-shim.js)
+const AUDIO_SHIM = fs.readFileSync(path.join(ROOT, 'src', 'preload', 'audio-shim.js'), 'utf8');
+ipcMain.on('desktop:audio-shim', (e) => { e.returnValue = onGateway(e.sender) ? AUDIO_SHIM : ''; });
+ipcMain.handle('desktop:audio-config', async (e) => {
+  if (!onGateway(e.sender)) return null;
+  const d = await audio.listDevices();
+  return { input: store.get('audioInput'), output: store.get('audioOutput'), bt: [...d.sinks, ...d.sources].filter((x) => x.bluetooth).map((x) => x.label) };
+});
+ipcMain.on('desktop:audio-log', (e, m) => { if (onGateway(e.sender)) log('[audio]', String(m).slice(0, 300)); });
+ipcMain.handle('settings:audio-devices', async (e) => (fromSettings(e) ? audio.listDevices() : null));
 ipcMain.on('desktop:deck-active', (e, on) => { if (onGateway(e.sender)) overlay?.setDeckActive(on); });
 ipcMain.on('desktop:overlay-rects', (e, rects) => {
   if (!onGateway(e.sender) || !Array.isArray(rects)) return;
@@ -308,7 +321,7 @@ app.whenReady().then(async () => {
   registerHotkey();
   startHealthLoop();
   if (store.get('configured')) await loadApp(); else loadSettings('first-run');
-  if (process.env.JARVIS_DESKTOP_DEV) require('./dev-control').start({ dir: app.getPath('userData'), log, state: () => ({ floating: overlay.floating, suppressed: overlay.suppressed, rects: overlay.rects, mainVisible: !!win?.isVisible(), mainMinimized: !!win?.isMinimized(), mainFocused: !!win?.isFocused(), overlayBounds: overlay.window?.getBounds() || null, overlayVisible: !!overlay.window?.isVisible() }), main: (a) => { if (!win) return; if (a === 'minimize') win.minimize(); else if (a === 'hide') win.hide(); else if (a === 'show') showWindow(); }, hotkey: () => overlay.toggleSuppressed(), evalIn: (code) => appWc()?.executeJavaScript(code) });
+  if (process.env.JARVIS_DESKTOP_DEV) require('./dev-control').start({ dir: app.getPath('userData'), log, state: () => ({ floating: overlay.floating, suppressed: overlay.suppressed, rects: overlay.rects, mainVisible: !!win?.isVisible(), mainMinimized: !!win?.isMinimized(), mainFocused: !!win?.isFocused(), overlayBounds: overlay.window?.getBounds() || null, overlayVisible: !!overlay.window?.isVisible() }), main: (a) => { if (!win) return; if (a === 'minimize') win.minimize(); else if (a === 'hide') win.hide(); else if (a === 'show') showWindow(); else if (a === 'settings') { showWindow(); loadSettings(); } }, hotkey: () => overlay.toggleSuppressed(), evalIn: (code, target) => (target === 'settings' ? win?.webContents : appWc())?.executeJavaScript(code) });
   if (process.env.JARVIS_DESKTOP_AUTOQUIT_MS) setTimeout(quit, Number(process.env.JARVIS_DESKTOP_AUTOQUIT_MS));
 });
 app.on('before-quit', () => { quitting = true; });

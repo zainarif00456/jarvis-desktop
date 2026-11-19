@@ -26,7 +26,7 @@ const file = { id: 'f1', name: 'hologram-test.png', mime: 'image/png', owner: 'j
 
 (async () => {
   if (what === 'state') return console.log(await dev({ cmd: 'state' }));
-  if (what === 'eval') return console.log(JSON.stringify((await dev({ cmd: 'eval', code: process.argv[4] })).result, null, 1));
+  if (what === 'eval') return console.log(JSON.stringify((await dev({ cmd: 'eval', code: process.argv[4], target: process.argv[5] })).result, null, 1));   // optional 5th arg: 'settings' evaluates in the settings window
   if (what === 'hotkey') return console.log(await dev({ cmd: 'hotkey' }));
   if (what === 'clear') {
     await push({ type: 'screen_cmd', cmd_id: 'c9', action: 'close_all', args: {} });
