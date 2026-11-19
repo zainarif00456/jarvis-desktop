@@ -226,7 +226,8 @@ app.whenReady().then(async () => {
     getTarget: () => store.get('baseUrl'), getToken: () => store.getToken(),
     setToken: (t) => store.setToken(t), clearToken: () => store.clearToken(),
   });
-  await gateway.listen();
+  await gateway.listen(store.get('gatewayPort') || 0);
+  if (store.get('gatewayPort') !== gateway.port) store.set({ gatewayPort: gateway.port });
   log('gateway on', gateway.url, 'serving', WEB);
 
   // Only the gateway origin is trusted with the microphone / notifications / fullscreen. The shared secret header

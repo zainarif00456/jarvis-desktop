@@ -111,9 +111,13 @@ function createGateway(o) {
     secret, SECRET_HEADER,
     get port() { return port; },
     get url() { return `http://127.0.0.1:${port}`; },
-    listen: () => new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => { port = server.address().port; resolve(port); });
+    // A stable port keeps the page origin (and so its localStorage: portal positions, fx tier, volume) the same between launches.
+    listen: (preferred = 0) => new Promise((resolve, reject) => {
+      const go = (p) => {
+        server.once('error', (e) => { if (p && e.code === 'EADDRINUSE') go(0); else reject(e); });
+        server.listen(p, '127.0.0.1', () => { port = server.address().port; resolve(port); });
+      };
+      go(preferred);
     }),
     close: () => { proxy.close(); server.close(); server.closeAllConnections?.(); },
   };

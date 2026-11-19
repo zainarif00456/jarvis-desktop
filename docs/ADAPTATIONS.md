@@ -18,6 +18,6 @@ proves this (it fails if any vendored file differs from the manifest or from the
 | 10 | `src/main/main.js` (`GlobalShortcutsPortal` switch) | On Wayland only: enable Chromium's xdg-desktop-portal global shortcut support. | Plain global shortcuts do not work on Wayland. Not verified (this laptop is X11). |
 
 ## Not adapted (deliberately)
-- `localStorage` keys (`jarvis.*`) live in the app's own Electron profile at the random loopback port origin. Because the port changes each launch, **localStorage is per-launch-origin and does not persist between launches** (portal positions, fx tier, volume reset). See "known gaps" in README; a fixed port would fix it but risks a clash on the machine.
+- `localStorage` keys (`jarvis.*`) live in the app's own Electron profile, keyed by the loopback origin. The gateway reuses its last port (saved as `gatewayPort`) so the origin, and therefore portal positions, fx tier and volume, persist between launches. If that port is taken at launch a new one is chosen and those settings start fresh once.
 - `navigator.locks`, MediaSource, AudioWorklet, WebGL, Fullscreen: Chromium implements them; used as-is.
 - No `exec_action` open/reveal changes: they run on the server machine (fine for localhost).
