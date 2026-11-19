@@ -8,6 +8,7 @@
   "license": "UNLICENSED",
   "private": true,
   "main": "src/main/main.js",
+  "desktopName": "jarvis-desktop.desktop",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",

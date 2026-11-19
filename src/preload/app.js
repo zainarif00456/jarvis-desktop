@@ -15,13 +15,13 @@ if (location.protocol === 'file:') {
   let btn = null, last = '';
   const report = () => {
     btn = document.getElementById('s-mute'); if (!btn) return;
-    const s = { muted: btn.getAttribute('aria-pressed') === 'true', enabled: !btn.disabled };
+    const s = { muted: btn.getAttribute('aria-pressed') === 'true', enabled: !btn.disabled && btn.offsetParent !== null };
     const k = JSON.stringify(s); if (k !== last) { last = k; ipcRenderer.send('desktop:mute-state', s); }
   };
   ipcRenderer.on('desktop:toggle-mute', () => {
     const b = document.getElementById('s-mute');
     if (!b) return ipcRenderer.send('desktop:mute-result', { done: false, reason: 'no mute button' });
-    if (b.disabled) return ipcRenderer.send('desktop:mute-result', { done: false, reason: 'not in a call' });
+    if (b.disabled || b.offsetParent === null) return ipcRenderer.send('desktop:mute-result', { done: false, reason: 'not in a call' });
     b.click();
     setTimeout(() => { report(); ipcRenderer.send('desktop:mute-result', { done: true, muted: b.getAttribute('aria-pressed') === 'true' }); }, 60);
   });

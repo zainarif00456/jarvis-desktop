@@ -60,7 +60,7 @@ class Store {
   /** 'keychain' = real OS store, 'file' = fallback (no usable keyring). */
   backend() {
     try {
-      if (!this.safe.isEncryptionAvailable()) return 'file';
+      if (!this.safe.isEncryptionAvailable()) return 'file';  // (sync API: still supported)
       if (process.platform === 'linux' && this.safe.getSelectedStorageBackend?.() === 'basic_text') return 'file';
       return 'keychain';
     } catch { return 'file'; }
