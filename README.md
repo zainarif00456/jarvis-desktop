@@ -68,6 +68,10 @@ node scripts/fake-server.js 8765   # stand-in paired server for UI checks withou
 ```
 CI: `.github/workflows/build.yml` (Linux, macOS universal ad-hoc, Windows).
 
+## Hologram overlay
+
+Portals, terminals, files, pictures, the briefing card and the orb float over your other apps while the main window is minimised, hidden to the tray or behind another app, and stay under voice control. Same page, same call, same microphone, no web or server change. Setting: *Hologram overlay*; hide/show hotkey `Ctrl+Shift+H`. How it works, platform limits and the dev command: [docs/OVERLAY.md](docs/OVERLAY.md). Screenshot: `docs/shots/overlay-over-app.png`; side by side with the browser deck: `docs/shots/compare-browser-vs-overlay.png`.
+
 ## Audit notes (2026-11-19)
 
 Checked on Kali (GNOME, **X11** session, `XDG_SESSION_TYPE=x11`): launch, loopback gateway, global hotkey (Ctrl+Shift+M fired through xdotool under Xvfb and reached the page; outside a call the result is "not in a call"), tests (9 pass). Not verified: a real call, the tray icon in GNOME (needs the AppIndicator extension; without it "close to tray" hides the window with no visible icon, so relaunching the app brings it back), Wayland, macOS and Windows builds.

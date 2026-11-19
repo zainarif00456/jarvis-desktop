@@ -44,6 +44,38 @@ if (location.protocol === 'file:') {
       : 'Server and desktop UI versions differ. Re-vendor the UI (see README) if something looks off.';
   };
   ipcRenderer.on('desktop:status', (_e, st) => showBar(st));
+
+  // ---- hologram overlay support (see src/main/overlay.js) -------------------------------------------------
+  // Tells the shell when the deck has something on it, and while the page floats over other apps, which rectangles are
+  // portals (the window takes the mouse only while the cursor is over one). Reads the page, never changes it.
+  const SOLID = '#hw-layer .hw:not(.minimised), #hw-tray .hw-chip, #briefing-pop:not([hidden]), #approval-pop:not([hidden]), #holo:not([hidden])';
+  let floating = false, active = null, rectKey = '';
+  const deckActive = () => !!document.querySelector('#hw-layer .hw:not(.minimised)') || !!document.querySelector('#briefing-pop:not([hidden]), #approval-pop:not([hidden])');
+  const rects = () => {
+    const out = [];
+    for (const n of document.querySelectorAll(SOLID)) {
+      if (n.id === 'holo' && getComputedStyle(n).pointerEvents === 'none') continue;
+      const r = n.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+      const pad = 10;
+      const x = Math.max(0, r.left - pad), y = Math.max(0, r.top - pad);
+      out.push({ x, y, w: Math.min(innerWidth, r.right + pad) - x, h: Math.min(innerHeight, r.bottom + pad) - y });
+    }
+    return out;
+  };
+  const pump = () => {
+    const a = deckActive();
+    if (a !== active) { active = a; ipcRenderer.send('desktop:deck-active', a); }
+    if (floating) { const r = rects(); const k = JSON.stringify(r.map((q) => [q.x, q.y, q.w, q.h].map(Math.round))); if (k !== rectKey) { rectKey = k; ipcRenderer.send('desktop:overlay-rects', r); } }
+  };
+  setInterval(pump, 80);
+  ipcRenderer.on('desktop:overlay-mode', (_e, on) => {
+    floating = !!on; rectKey = '';
+    if (on) document.documentElement.setAttribute('data-jd-overlay', ''); else document.documentElement.removeAttribute('data-jd-overlay');
+    pump();
+  });
+  // A button went down on a portal (the window is taking the mouse): keep taking it until released, even if a drag leaves the portal.
+  window.addEventListener('pointerdown', () => { if (floating) ipcRenderer.send('desktop:overlay-pressed', true); }, true);
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { if (floating) ipcRenderer.send('desktop:overlay-pressed', false); }, true);
   window.addEventListener('DOMContentLoaded', () => {
     report();
     const t = document.getElementById('s-mute');

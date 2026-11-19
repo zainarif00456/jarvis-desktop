@@ -17,3 +17,4 @@
 15. Device name shown on the server: `Jarvis Desktop (<hostname>)`.
 16. Deep link `jarvisdesk://pair` from the plan is **not implemented** (not in the task's required extras).
 17. Token fallback: if the OS has no usable keyring (Linux without libsecret / `basic_text` backend), the token is stored AES-256-GCM encrypted with a random key in a 0600 file beside it. This is weaker than a keychain (same-user processes can read both) and is shown in Settings as "encrypted file; no keyring found".
+18. **Overlay**: on by default; floats when the deck is non-empty and the main window is minimised, hidden or unfocused; the other conditions and limits are in `docs/OVERLAY.md`. Default hide hotkey `Ctrl+Shift+H`. Covers the display under the cursor only. Not tested on Wayland, Windows or macOS.

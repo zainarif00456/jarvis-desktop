@@ -12,6 +12,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
+    "dev:fake": "node scripts/fake-server.js 8765",
+    "dev:overlay": "node scripts/dev-overlay.js",
     "sync-web": "scripts/sync-web.sh",
     "icons": "node scripts/make-icons.js",
     "dist:linux": "electron-builder --linux AppImage deb --x64",

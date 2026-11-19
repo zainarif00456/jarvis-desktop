@@ -12,6 +12,8 @@ const DEFAULTS = {
   startOnLogin: false,
   closeToTray: true,
   notifications: true,
+  overlay: true,              // hologram overlay over other apps (see docs/OVERLAY.md)
+  overlayHotkey: 'CommandOrControl+Shift+H',   // hide / show the overlay instantly
 };
 
 function normalizeBaseUrl(input) {

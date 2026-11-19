@@ -16,7 +16,10 @@ async function refresh() {
   cfg = await window.jd.get();
   $('base').value = cfg.baseUrl;
   $('hotkey').value = cfg.hotkey;
-  for (const k of ['alwaysOnTop', 'closeToTray', 'startOnLogin', 'notifications']) $(k).checked = !!cfg[k];
+  for (const k of ['alwaysOnTop', 'closeToTray', 'startOnLogin', 'notifications', 'overlay']) $(k).checked = !!cfg[k];
+  $('overlayHotkey').value = cfg.overlayHotkey || '';
+  if (cfg.overlayHotkeyState?.error) say('ohk-out', cfg.overlayHotkeyState.error, 'warn');
+  else if (cfg.overlayHotkeyState?.registered) say('ohk-out', `Overlay hotkey active: ${cfg.overlayHotkeyState.accelerator}`, 'ok');
   const t = $('tokstate'); t.textContent = cfg.hasToken ? 'Paired (token in ' + (cfg.tokenBackend === 'keychain' ? 'system keychain' : 'encrypted file; no keyring found') + ')' : 'Not paired'; t.className = 'pill' + (cfg.hasToken ? ' ok' : '');
   $('forget').disabled = !cfg.hasToken;
   if (cfg.hotkeyState?.error) say('hk-out', cfg.hotkeyState.error, 'warn');
@@ -35,18 +38,21 @@ $('pair').onclick = async () => {
   if (r.ok) { say('pair-out', 'Paired.', 'ok'); $('code').value = ''; await refresh(); } else say('pair-out', r.error, 'bad');
 };
 $('forget').onclick = async () => { await window.jd.forget($('base').value); say('pair-out', 'Device forgotten. Pair again to continue.', 'warn'); await refresh(); };
-$('hk-clear').onclick = () => { $('hotkey').value = ''; };
-$('hotkey').addEventListener('keydown', (e) => {
-  e.preventDefault();
-  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
-  const mods = []; if (e.ctrlKey || e.metaKey) mods.push('CommandOrControl'); if (e.altKey) mods.push('Alt'); if (e.shiftKey) mods.push('Shift');
-  let key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : e.key.length === 1 ? e.key.toUpperCase() : e.code;
-  if (!mods.length) return say('hk-out', 'Use at least one modifier (Ctrl/Cmd, Alt or Shift).', 'warn');
-  $('hotkey').value = [...mods, key].join('+'); say('hk-out', '');
-});
+function recorder(id, clearId, outId) {
+  $(clearId).onclick = () => { $(id).value = ''; };
+  $(id).addEventListener('keydown', (e) => {
+    e.preventDefault();
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+    const mods = []; if (e.ctrlKey || e.metaKey) mods.push('CommandOrControl'); if (e.altKey) mods.push('Alt'); if (e.shiftKey) mods.push('Shift');
+    let key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : e.key.length === 1 ? e.key.toUpperCase() : e.code;
+    if (!mods.length) return say(outId, 'Use at least one modifier (Ctrl/Cmd, Alt or Shift).', 'warn');
+    $(id).value = [...mods, key].join('+'); say(outId, '');
+  });
+}
+recorder('hotkey', 'hk-clear', 'hk-out'); recorder('overlayHotkey', 'ohk-clear', 'ohk-out');
 $('save').onclick = async () => {
   const r = await window.jd.save({ baseUrl: $('base').value, hotkey: $('hotkey').value, alwaysOnTop: $('alwaysOnTop').checked, closeToTray: $('closeToTray').checked,
-    startOnLogin: $('startOnLogin').checked, notifications: $('notifications').checked });
+    startOnLogin: $('startOnLogin').checked, notifications: $('notifications').checked, overlay: $('overlay').checked, overlayHotkey: $('overlayHotkey').value });
   if (!r.ok) return say('save-out', r.error, 'bad');
   cfg = r.settings; say('save-out', 'Saved. Connecting…', 'ok');
   const o = await window.jd.openApp();

@@ -1,16 +1,18 @@
 'use strict';
-const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, session, shell, safeStorage, Notification, nativeImage, systemPreferences, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Tray, globalShortcut, ipcMain, session, shell, safeStorage, Notification, nativeImage, systemPreferences, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { Store, normalizeBaseUrl } = require('./store');
 const { createGateway } = require('./gateway');
 const { probe, pair } = require('./server-probe');
+const { createOverlay } = require('./overlay');
 
 const ROOT = path.join(__dirname, '..', '..');
 const UI = path.join(ROOT, 'src', 'ui');
 const WEB = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(ROOT, 'vendor', 'web');
 const MANIFEST = (() => { try { return JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath, 'manifest.json') : path.join(ROOT, 'vendor', 'manifest.json'), 'utf8')); } catch { return {}; } })();
+const OVERLAY_CSS = fs.readFileSync(path.join(__dirname, 'overlay.css'), 'utf8');
 const ICON = path.join(ROOT, 'build', 'icon.png');
 
 if (process.env.JARVIS_DESKTOP_USERDATA) app.setPath('userData', process.env.JARVIS_DESKTOP_USERDATA);
@@ -23,7 +25,7 @@ if (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' 
 // Software GL for headless / VM runs (set JARVIS_DESKTOP_SWGL=1). Real GPUs are used by default.
 if (process.env.JARVIS_DESKTOP_SWGL) { app.commandLine.appendSwitch('use-gl', 'angle'); app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 
-let store, gateway, win, tray, quitting = false, hotkeyState = { registered: false, accelerator: null, error: null };
+let store, gateway, win, appView, overlay, tray, quitting = false, hotkeyState = { registered: false, accelerator: null, error: null }, overlayHotkeyState = { registered: false, accelerator: null, error: null };
 let serverStatus = { state: 'unknown' }, callMuted = { muted: false, enabled: false }, healthTimer = null, logStream = null;
 
 function log(...a) {
@@ -31,6 +33,7 @@ function log(...a) {
   console.log(line);
   try { logStream?.write(line + '\n'); } catch { /* ignore */ }
 }
+const appWc = () => (appView && !appView.webContents.isDestroyed() ? appView.webContents : null);
 const onGateway = (wc) => { try { return new URL(wc.getURL()).origin === gateway.url; } catch { return false; } };
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -54,22 +57,35 @@ app.on('web-contents-created', (_e, wc) => {
 const fromSettings = (e) => { try { return e.senderFrame.url.split(/[?#]/)[0] === SETTINGS_URL(); } catch { return false; } };
 
 function createWindow(hidden) {
+  const prefs = {
+    preload: path.join(ROOT, 'src', 'preload', 'app.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
+    backgroundThrottling: false,   // a call keeps its timers and audio when the window is hidden to the tray
+    spellcheck: false,
+  };
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 720, minHeight: 520, show: false, backgroundColor: '#010509', title: 'Jarvis',
-    icon: ICON, autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(ROOT, 'src', 'preload', 'app.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
-      backgroundThrottling: false,   // a call keeps its timers and audio when the window is hidden to the tray
-      spellcheck: false,
-    },
+    icon: ICON, autoHideMenuBar: true, webPreferences: prefs,   // this web contents shows the settings page
   });
+  // The Jarvis client lives in its own view so the overlay can borrow it (js/main/overlay.js): one page, one call, one microphone.
+  appView = new WebContentsView({ webPreferences: prefs });
+  appView.setBackgroundColor('#010509');
+  appView.setVisible(false);
+  win.contentView.addChildView(appView);
+  const layout = () => { if (!win || win.isDestroyed() || overlay?.floating) return; const [w, h] = win.getContentSize(); appView.setBounds({ x: 0, y: 0, width: w, height: h }); };
+  win.on('resize', layout); layout();
+  for (const ev of ['focus', 'blur', 'minimize', 'restore', 'show', 'hide']) win.on(ev, () => overlay?.soon(ev === 'blur' ? 250 : 60));
+  hookWc(win.webContents); hookWc(appView.webContents);
   win.setAlwaysOnTop(!!store.get('alwaysOnTop'));
   win.once('ready-to-show', () => { if (!hidden) win.show(); });
   win.on('close', (e) => {
     if (!quitting && store.get('closeToTray') && tray) { e.preventDefault(); win.hide(); }
   });
-  win.on('closed', () => { win = null; });
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.on('close', () => overlay?.release());   // hand the page back before the window goes
+  win.on('closed', () => { win = null; appView = null; if (!tray || quitting) overlay?.destroy(); });
+  buildMenu();
+}
+function hookWc(wc) {
+  wc.setWindowOpenHandler(({ url }) => {
     try {
       const u = new URL(url);
       if (u.origin === gateway.url) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#010509', webPreferences: { preload: path.join(ROOT, 'src', 'preload', 'app.js'), sandbox: true, contextIsolation: true } } };
@@ -77,10 +93,10 @@ function createWindow(hidden) {
     } catch { /* ignore */ }
     return { action: 'deny' };
   });
-  win.webContents.on('render-process-gone', (_e, d) => log('renderer gone', d));
-  win.webContents.on('console-message', (e) => { if (process.env.JARVIS_DESKTOP_DEBUG) log('[renderer]', e.message ?? e); });
-  win.webContents.on('did-fail-load', (_e, code, desc, url) => log('did-fail-load', code, desc, url));
-  buildMenu();
+  if (wc !== win?.webContents) wc.on('dom-ready', () => { wc.insertCSS(OVERLAY_CSS).catch(() => {}); });
+  wc.on('render-process-gone', (_e, d) => log('renderer gone', d));
+  wc.on('console-message', (e) => { if (process.env.JARVIS_DESKTOP_DEBUG) log('[renderer]', e.message ?? e); });
+  wc.on('did-fail-load', (_e, code, desc, url) => log('did-fail-load', code, desc, url));
 }
 function showWindow() {
   if (!win) createWindow(false);
@@ -90,6 +106,7 @@ function showWindow() {
 function loadSettings(reason) {
   const q = new URLSearchParams(); if (reason) q.set('reason', reason);
   if (!win) createWindow(false);
+  overlay?.release(); appView?.setVisible(false);
   win.loadFile(path.join(UI, 'settings.html'), { search: q.toString() });
 }
 async function loadApp() {
@@ -97,15 +114,15 @@ async function loadApp() {
   const st = await probe(base, store.getToken());
   setStatus(st);
   if (st.state !== 'ok') { loadSettings(st.state); return; }
-  win.loadURL(gateway.url + '/');
+  appView.setVisible(true); appView.webContents.loadURL(gateway.url + '/');
 }
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Jarvis', submenu: [
       { label: 'Settings…', accelerator: 'CommandOrControl+,', click: () => { showWindow(); loadSettings(); } },
-      { label: 'Reload', accelerator: 'CommandOrControl+R', click: () => { if (onGateway(win.webContents)) win.webContents.reload(); else loadApp(); } },
+      { label: 'Reload', accelerator: 'CommandOrControl+R', click: () => { if (appWc() && onGateway(appWc()) && appView.getVisible()) appWc().reload(); else loadApp(); } },
       { label: 'Always on top', type: 'checkbox', checked: !!store.get('alwaysOnTop'), click: (mi) => applySettings({ alwaysOnTop: mi.checked }) },
-      { label: 'Developer tools', accelerator: 'CommandOrControl+Shift+I', click: () => win?.webContents.toggleDevTools() },
+      { label: 'Developer tools', accelerator: 'CommandOrControl+Shift+I', click: () => (appView?.getVisible() ? appWc() : win?.webContents)?.toggleDevTools() },
       { type: 'separator' },
       { label: 'Quit', accelerator: 'CommandOrControl+Q', click: () => quit() },
     ] },
@@ -132,6 +149,7 @@ function refreshTray() {
     { label: win?.isVisible() ? 'Hide Jarvis' : 'Show Jarvis', click: () => { if (win?.isVisible()) win.hide(); else showWindow(); } },
     { label: callMuted.muted ? 'Unmute microphone' : 'Mute microphone', enabled: callMuted.enabled, click: () => toggleMute('tray') },
     { label: 'Always on top', type: 'checkbox', checked: !!store.get('alwaysOnTop'), click: (mi) => applySettings({ alwaysOnTop: mi.checked }) },
+    { label: 'Hologram overlay', type: 'checkbox', checked: !!store.get('overlay') && !overlay?.suppressed, click: (mi) => { if (!store.get('overlay')) applySettings({ overlay: true }); else if (mi.checked === !!overlay?.suppressed) overlay.toggleSuppressed(); refreshTray(); } },
     { type: 'separator' },
     { label: connected ? `Server: connected${serverStatus.version ? ' (v' + serverStatus.version + ')' : ''}` : `Server: ${serverStatus.state}`, enabled: false },
     { label: 'Settings…', click: () => { showWindow(); loadSettings(); } },
@@ -141,21 +159,27 @@ function refreshTray() {
   tray.setToolTip(`Jarvis Desktop${callMuted.enabled ? (callMuted.muted ? ' (muted)' : ' (listening)') : ''}`);
 }
 function toggleMute(source) {
-  const wc = win?.webContents;
-  if (!wc || wc.isDestroyed() || !onGateway(wc)) { log('mute ignored: Jarvis is not open', source); return; }
+  const wc = appWc();
+  if (!wc || !onGateway(wc)) { log('mute ignored: Jarvis is not open', source); return; }
   log('mute toggle requested', source);
   wc.send('desktop:toggle-mute');
+}
+function registerOne(accel, fn) {
+  const st = { registered: false, accelerator: accel, error: null };
+  if (!accel) return st;
+  try {
+    st.registered = globalShortcut.register(accel, fn);
+    if (!st.registered) st.error = 'Could not register (in use by another app, or this desktop does not allow global shortcuts, e.g. Wayland without portal support). The tray menu still works.';
+  } catch (e) { st.error = `Invalid shortcut: ${e.message}`; }
+  return st;
 }
 function registerHotkey() {
   globalShortcut.unregisterAll();
   const accel = store.get('hotkey');
-  hotkeyState = { registered: false, accelerator: accel, error: null };
-  if (!accel) return;
-  try {
-    hotkeyState.registered = globalShortcut.register(accel, () => { log('hotkey fired', accel); toggleMute('hotkey'); });
-    if (!hotkeyState.registered) hotkeyState.error = 'Could not register (in use by another app, or this desktop does not allow global shortcuts, e.g. Wayland without portal support). The tray menu still works.';
-  } catch (e) { hotkeyState.error = `Invalid shortcut: ${e.message}`; }
-  log('hotkey', hotkeyState);
+  hotkeyState = registerOne(accel, () => { log('hotkey fired', accel); toggleMute('hotkey'); });
+  const oa = store.get('overlayHotkey');
+  overlayHotkeyState = registerOne(oa === accel ? '' : oa, () => { log('overlay hotkey fired', oa); const hidden = overlay.toggleSuppressed(); log('overlay', hidden ? 'hidden by hotkey' : 'allowed again'); refreshTray(); });
+  log('hotkey', hotkeyState, 'overlay hotkey', overlayHotkeyState);
 }
 
 // ------------------------------------------------------------------ settings
@@ -163,7 +187,8 @@ function applySettings(patch) {
   const prev = store.all();
   store.set(patch);
   if ('alwaysOnTop' in patch) { win?.setAlwaysOnTop(!!patch.alwaysOnTop); buildMenu(); }
-  if ('hotkey' in patch) registerHotkey();
+  if ('hotkey' in patch || 'overlayHotkey' in patch) registerHotkey();
+  if ('overlay' in patch) overlay?.evaluate();
   if ('startOnLogin' in patch) {
     try { setAutostart(!!patch.startOnLogin); } catch (e) { log('login item failed', e.message); }
   }
@@ -181,7 +206,7 @@ function setAutostart(on) {
 }
 function publicSettings() {
   const base = store.get('baseUrl');
-  return { ...store.all(), hasToken: store.hasToken(base), tokenBackend: store.backend(), hotkeyState, status: serverStatus,
+  return { ...store.all(), hasToken: store.hasToken(base), tokenBackend: store.backend(), hotkeyState, overlayHotkeyState, status: serverStatus,
     platform: process.platform, sessionType: process.env.XDG_SESSION_TYPE || null, appVersion: app.getVersion(),
     uiManifest: { serverVersion: MANIFEST.serverVersion || null, sourceCommit: MANIFEST.sourceCommit || null, syncedAt: MANIFEST.syncedAt || null } };
 }
@@ -190,7 +215,7 @@ function setStatus(st) {
   serverStatus = st;
   const mismatch = st.state === 'ok' && st.version && MANIFEST.serverVersion && st.version !== MANIFEST.serverVersion;
   serverStatus.versionMismatch = !!mismatch;
-  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('desktop:status', serverStatus);
+  for (const wc of [win?.webContents, appWc()]) if (wc && !wc.isDestroyed()) wc.send('desktop:status', serverStatus);
   if (prevState !== st.state) { log('server status', st.state, st.detail || ''); refreshTray(); }
 }
 function startHealthLoop() {
@@ -212,8 +237,9 @@ ipcMain.handle('settings:save', (e, patch) => {
   const clean = {};
   try {
     if ('baseUrl' in patch) clean.baseUrl = normalizeBaseUrl(patch.baseUrl);
-    for (const k of ['alwaysOnTop', 'startOnLogin', 'closeToTray', 'notifications']) if (k in patch) clean[k] = !!patch[k];
+    for (const k of ['alwaysOnTop', 'startOnLogin', 'closeToTray', 'notifications', 'overlay']) if (k in patch) clean[k] = !!patch[k];
     if ('hotkey' in patch) clean.hotkey = String(patch.hotkey || '').trim();
+    if ('overlayHotkey' in patch) clean.overlayHotkey = String(patch.overlayHotkey || '').trim();
     clean.configured = true;
   } catch (e) { return { ok: false, error: e.message }; }
   applySettings(clean);
@@ -236,6 +262,12 @@ ipcMain.on('desktop:mute-result', (_e, r) => {
   log('mute result', r);
   if (r.done && store.get('notifications') && Notification.isSupported() && !win?.isFocused()) new Notification({ title: 'Jarvis', body: r.muted ? 'Microphone muted' : 'Microphone live', silent: true }).show();
 });
+ipcMain.on('desktop:deck-active', (e, on) => { if (onGateway(e.sender)) overlay?.setDeckActive(on); });
+ipcMain.on('desktop:overlay-rects', (e, rects) => {
+  if (!onGateway(e.sender) || !Array.isArray(rects)) return;
+  overlay?.setRects(rects.slice(0, 64).filter((r) => r && [r.x, r.y, r.w, r.h].every(Number.isFinite)));
+});
+ipcMain.on('desktop:overlay-pressed', (e, on) => { if (onGateway(e.sender)) overlay?.pressed(!!on); });
 ipcMain.on('desktop:open-settings', (e) => { if (onGateway(e.sender)) loadSettings(); });
 ipcMain.handle('desktop:status', () => serverStatus);
 
@@ -262,18 +294,21 @@ app.whenReady().then(async () => {
   });
   const allowed = new Set(['media', 'audioCapture', 'videoCapture', 'notifications', 'fullscreen', 'clipboard-sanitized-write', 'clipboard-read', 'mediaKeySystem']);
   const trusted = (wc, origin) => { try { return new URL(origin || wc.getURL()).origin === gateway.url; } catch { return false; } };
-  ses.setPermissionRequestHandler((wc, perm, cb, details) => cb(allowed.has(perm) && trusted(wc, details?.requestingUrl)));
-  ses.setPermissionCheckHandler((wc, perm, origin) => allowed.has(perm) && trusted(wc, origin));
+  const ok = (wc, perm, origin) => allowed.has(perm) && trusted(wc, origin) && !(perm === 'fullscreen' && overlay?.floating);   // a portal fills the overlay page instead of taking over the display
+  ses.setPermissionRequestHandler((wc, perm, cb, details) => cb(ok(wc, perm, details?.requestingUrl)));
+  ses.setPermissionCheckHandler((wc, perm, origin) => ok(wc, perm, origin));
 
   if (process.platform === 'darwin') {
     try { log('mic access (mac):', await systemPreferences.askForMediaAccess('microphone')); } catch (e) { log('mic prompt failed', e.message); }
   }
   const hidden = process.argv.includes('--hidden');
+  overlay = createOverlay({ getMain: () => win, getView: () => appView, enabled: () => !!store.get('overlay'), log });
   createWindow(hidden);
   buildTray();
   registerHotkey();
   startHealthLoop();
   if (store.get('configured')) await loadApp(); else loadSettings('first-run');
+  if (process.env.JARVIS_DESKTOP_DEV) require('./dev-control').start({ dir: app.getPath('userData'), log, state: () => ({ floating: overlay.floating, suppressed: overlay.suppressed, rects: overlay.rects, mainVisible: !!win?.isVisible(), mainMinimized: !!win?.isMinimized(), mainFocused: !!win?.isFocused(), overlayBounds: overlay.window?.getBounds() || null, overlayVisible: !!overlay.window?.isVisible() }), main: (a) => { if (!win) return; if (a === 'minimize') win.minimize(); else if (a === 'hide') win.hide(); else if (a === 'show') showWindow(); }, hotkey: () => overlay.toggleSuppressed(), evalIn: (code) => appWc()?.executeJavaScript(code) });
   if (process.env.JARVIS_DESKTOP_AUTOQUIT_MS) setTimeout(quit, Number(process.env.JARVIS_DESKTOP_AUTOQUIT_MS));
 });
 app.on('before-quit', () => { quitting = true; });
