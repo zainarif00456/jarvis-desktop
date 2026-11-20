@@ -1,6 +1,6 @@
 # Jarvis Desktop
 
-A desktop client for your Jarvis server. It is the **real Jarvis web UI** (orb, agents, deck, reports, debriefs, cameras, terminals) vendored line for line into Electron, behind a small loopback gateway that handles pairing and the device token. The server is untouched and unchanged: this app is only a client. See `docs/ADAPTATIONS.md`, `docs/ASSUMPTIONS.md`, `docs/PLAN.md`.
+A desktop client for your Jarvis server. It is the **real Jarvis web UI** (orb, agents, deck, reports, debriefs, cameras, terminals) vendored line for line into Electron, behind a small loopback gateway that handles pairing and the device token. The server is untouched and unchanged: this app is only a client. See `docs/ADAPTATIONS.md`, `docs/AUDIO.md`, `docs/OVERLAY.md`, and `docs/MAC.md`.
 
 ## Install
 **Linux (x64)**
@@ -21,7 +21,7 @@ Remote servers: use `https://...` (or an http address on localhost / LAN / Tails
 ## Running the Jarvis server in parallel (localhost:8000)
 The app does not start the server. In another terminal on the same machine:
 ```bash
-/home/hunter/miniconda3/envs/jarvis/bin/jarvis serve      # or however you normally run it; default http://localhost:8000
+jarvis serve      # or however you normally run it; default http://localhost:8000
 ```
 It binds `127.0.0.1:8000` by default, so only this computer can reach it. For another computer set the server's `JARVIS_HOST` / use Tailscale, then enter that address in Settings. If the server is down, the app shows an "unreachable" state and reconnects automatically (health check every 5 s).
 
