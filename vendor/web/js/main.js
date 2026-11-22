@@ -20,6 +20,8 @@ import { AgentDock } from './agents.js';
 import { BrainSettings } from './brains.js';
 import { ExecLayer } from './exec/layer.js';
 import { Terminals } from './terminal.js';
+// Development Mode (js/dev/): loaded on its first message, so it can never break the normal page
+let dev = null; let devLoading = null;
 
 const $ = (id) => document.getElementById(id);
 const state = { tasks: new Map(), approvals: new Map(), files: [], team: [], status: {}, busy: false, attachments: [], unseenFiles: 0, panel: 'activity', schedules: { items: [], scheduler: {}, waiting: [] }, sessions: { sessions: null, matches: null, query: '' } };
@@ -125,6 +127,16 @@ function applyFps() {
   orb?.setMaxFps(video ? Math.min(tierFps, 30) : tierFps);
 }
 
+function devUi(m) {
+  if (!dev && !devLoading && m.type === 'dev_state' && !m.dev?.active) return undefined;   // never on: nothing to load
+  devLoading = devLoading || import('./dev/mode.js').then((mod) => {
+    dev = new mod.DevUI({ send, toast, terminals });
+    window.__jarvis.dev = () => dev;
+    return dev;
+  }).catch((err) => { devLoading = null; toast(`The Development Mode view could not load: ${err.message}`); return null; });
+  return devLoading.then((ui) => ui?.handle(m));
+}
+
 function send(payload) {
   if (!conn || !conn.send(payload)) { toast('Not connected — retrying…'); return false; }
   return true;
@@ -177,6 +189,8 @@ function onMessage(m) {
     case 'terminal_opened': return terminals?.open(m.terminal, ['friday', 'veronica', 'edith'].includes(m.terminal.by) ? m.terminal.by : null);
     case 'terminal_focus': return terminals?.focus(m.id);
     case 'terminal_closed': return terminals?.gone(m.id);
+    case 'dev_state': case 'dev_pane': case 'dev_focus': case 'dev_refresh': case 'dev_event': case 'dev_diff': case 'dev_explain':
+    case 'dev_explain_step': case 'qa_update': case 'browser_frame': case 'browser_cmd': return devUi(m);
     case 'team_update': state.team = m.team; return renderTeam($('panel-team'), state, act);
     case 'file_added': return onFile(m.file);
     case 'file_removed': return onFilesRemoved(m.ids);
@@ -200,6 +214,8 @@ function onWelcome(m) {
   agents.set(m.agents);
   brains?.setAgents(m.agents); if (m.brain) brains?.set(m.brain);
   terminals?.sync(m.terminals);
+  if (window.jarvisBrowser) send({ type: 'browser_caps', native: true, snapshot_version: window.jarvisBrowser.version || 1 });   // the desktop app can drive a native browser
+  if (m.dev?.active) devUi({ type: 'dev_state', dev: m.dev });
   deck.welcome(m);
   setStatus(m.status);
   timeline.setHistory(m.history);
