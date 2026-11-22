@@ -25,6 +25,13 @@ if (location.protocol === 'file:') {
       webFrame.executeJavaScript(src);
     }
   } catch { /* the page then uses the system default devices */ }
+  // The native browser of Development Mode (src/main/devbrowser/): the Jarvis page asks for it, the shell drives it.
+  contextBridge.exposeInMainWorld('jarvisBrowser', {
+    version: 1,
+    call: (op, args) => ipcRenderer.invoke('jarvis-browser:call', op, args),
+    setBounds: (rect) => ipcRenderer.send('jarvis-browser:bounds', rect),
+    onEvent: (fn) => { ipcRenderer.on('jarvis-browser:event', (_e, ev) => fn(ev)); },
+  });
   // Janitor (stuck cards, stale drag frame) and per-display layout of the floating cards: src/preload/overlay-page.js, run inside the page.
   try { const src = ipcRenderer.sendSync('desktop:overlay-page'); if (src) webFrame.executeJavaScript(src); } catch { /* the page then lays itself out */ }
   ipcRenderer.on('desktop:overlay-zones', (_e, z) => {   // the displays, in window coordinates (read by the page script)

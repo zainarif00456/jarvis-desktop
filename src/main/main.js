@@ -7,6 +7,7 @@ const { Store, normalizeBaseUrl } = require('./store');
 const { createGateway } = require('./gateway');
 const { probe, pair } = require('./server-probe');
 const { createOverlay } = require('./overlay');
+const { createDevBrowser } = require('./devbrowser');
 const audio = require('./audio');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -26,7 +27,7 @@ if (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' 
 // Software GL for headless / VM runs (set JARVIS_DESKTOP_SWGL=1). Real GPUs are used by default.
 if (process.env.JARVIS_DESKTOP_SWGL) { app.commandLine.appendSwitch('use-gl', 'angle'); app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 
-let store, gateway, win, appView, overlay, tray, quitting = false, hotkeyState = { registered: false, accelerator: null, error: null }, overlayHotkeyState = { registered: false, accelerator: null, error: null };
+let store, gateway, win, appView, overlay, devBrowser, tray, quitting = false, hotkeyState = { registered: false, accelerator: null, error: null }, overlayHotkeyState = { registered: false, accelerator: null, error: null };
 let serverStatus = { state: 'unknown' }, callMuted = { muted: false, enabled: false }, healthTimer = null, logStream = null;
 
 function log(...a) {
@@ -45,7 +46,8 @@ const SETTINGS_URL = () => require('url').pathToFileURL(path.join(UI, 'settings.
 // Navigation limits for EVERY web contents (main window and any popup): gateway origin or our own settings page only;
 // anything else is handed to the system browser (http/https) or dropped. No <webview> ever.
 app.on('web-contents-created', (_e, wc) => {
-  wc.on('will-navigate', (e, url) => {
+  // The Development Mode browser is a browser: the pages in it may navigate (isolated profile, see devbrowser/index.js).
+  if (!devBrowser?.owns(wc)) wc.on('will-navigate', (e, url) => {
     let u; try { u = new URL(url); } catch { e.preventDefault(); return; }
     if (u.origin === gateway?.url) return;
     if (u.protocol === 'file:' && url.split(/[?#]/)[0] === SETTINGS_URL()) return;
@@ -82,7 +84,7 @@ function createWindow(hidden) {
     if (!quitting && store.get('closeToTray') && tray) { e.preventDefault(); win.hide(); }
   });
   win.on('close', () => overlay?.release());   // hand the page back before the window goes
-  win.on('closed', () => { win = null; appView = null; if (!tray || quitting) overlay?.destroy(); });
+  win.on('closed', () => { devBrowser?.destroy(); win = null; appView = null; if (!tray || quitting) overlay?.destroy(); });
   buildMenu();
 }
 function hookWc(wc) {
@@ -338,7 +340,8 @@ app.whenReady().then(async () => {
     try { log('mic access (mac):', await systemPreferences.askForMediaAccess('microphone')); } catch (e) { log('mic prompt failed', e.message); }
   }
   const hidden = process.argv.includes('--hidden');
-  overlay = createOverlay({ getMain: () => win, getView: () => appView, enabled: () => !!store.get('overlay'), log, onFloat: (on) => escapeGrab(on && fullNow) });
+  overlay = createOverlay({ getMain: () => win, getView: () => appView, enabled: () => !!store.get('overlay'), log, onFloat: (on) => { escapeGrab(on && fullNow); devBrowser?.refresh(); } });
+  devBrowser = createDevBrowser({ getWindow: () => win, getAppWc: appWc, isFloating: () => !!overlay?.floating, log });
   createWindow(hidden);
   buildTray();
   registerHotkey();
