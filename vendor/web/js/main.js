@@ -189,7 +189,7 @@ function onMessage(m) {
     case 'terminal_opened': return terminals?.open(m.terminal, ['friday', 'veronica', 'edith'].includes(m.terminal.by) ? m.terminal.by : null);
     case 'terminal_focus': return terminals?.focus(m.id);
     case 'terminal_closed': return terminals?.gone(m.id);
-    case 'dev_state': case 'dev_pane': case 'dev_focus': case 'dev_refresh': case 'dev_event': case 'dev_diff': case 'dev_explain':
+    case 'dev_state': case 'dev_pane': case 'dev_layout': case 'dev_focus': case 'dev_refresh': case 'dev_event': case 'dev_diff': case 'dev_explain':
     case 'dev_explain_step': case 'qa_update': case 'browser_frame': case 'browser_cmd': return devUi(m);
     case 'team_update': state.team = m.team; return renderTeam($('panel-team'), state, act);
     case 'file_added': return onFile(m.file);
