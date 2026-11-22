@@ -52,6 +52,7 @@ function createDevBrowser({ getWindow, getAppWc, isFloating = () => false, log =
       view.webContents.setWindowOpenHandler(({ url }) => { view.webContents.loadURL(url).catch(() => {}); return { action: 'deny' }; });
       win.contentView.addChildView(view);
       place();
+      await view.webContents.loadURL('about:blank');   // a fresh view has no renderer yet, and Page.enable would wait for one forever
     }
     const wc = view.webContents;
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
