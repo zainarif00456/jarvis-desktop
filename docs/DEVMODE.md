@@ -6,7 +6,7 @@ Development Mode (server feature, see `docs/development-mode.md` in project-jarv
 - `src/main/devbrowser/index.js` creates the view on first use, in an **isolated in-memory profile** (partition `devbrowser`, no `persist:`): none of your cookies or logins. No permissions, no downloads; popups open in the same view. Pages in it may navigate (it is a browser), unlike the Jarvis page itself.
 - `src/main/devbrowser/driver.js` drives the page over the Chrome DevTools Protocol (`webContents.debugger`): open, snapshot (accessibility-style tree with refs, `snapshot.js`), click, type, press, scroll, reload, screenshot, settle, console, network (API bodies kept short), close. Same operations and result shapes as the server's headless backend, so the server's evidence-first QA loop does not care which one answers.
 - The Jarvis page calls `window.jarvisBrowser.call(op, args)` (`src/preload/app.js`) after the server sends `browser_cmd`; the answer goes back over the socket as `browser_result`. `setBounds` places the view over the pane; with no pane, or while the hologram overlay floats, the view sits off screen (and keeps rendering). Only the Jarvis page may use the bridge; any other web contents is refused.
-- The web client is vendored from the server's `feat/dev-mode` branch (`scripts/sync-web.sh`, which re-applies `patches/`).
+- The web client is vendored from the server's `main` branch (`scripts/sync-web.sh`, which re-applies `patches/`). Development Mode was merged into `main` in both repos on 2026-11-28.
 
 ## Panes in their own OS windows
 Every Development Mode pane (files, code, changes, explain, agents, browser, QA, terminal, actions) can be a real window:

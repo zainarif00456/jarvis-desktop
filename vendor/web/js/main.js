@@ -38,7 +38,7 @@ let held = false; let holdTimer = 0; let releaseCallLock = null;
 const COMMANDS = [
   ['/help', 'list commands'], ['/tasks', 'what is running'], ['/stop', 'emergency stop'], ['/cancel', 'cancel a task <id>'],
   ['/approve', 'approve the latest request'], ['/deny', 'deny the latest request'], ['/friday', '<project> :: <job>  (Claude Code)'],
-  ['/edith', '<project> :: <job>  (Copilot)'], ['/veronica', '<project> :: <job>  (Codex)'], ['/team', 'who is free'], ['/agent', 'who answers: /agent friday | veronica | edith | jarvis'],
+  ['/edith', '<project> :: <job>  (Copilot)'], ['/veronica', '<project> :: <job>  (Codex)'], ['/karen', '<project> :: <job>  (Claude Code, Urdu)'], ['/team', 'who is free'], ['/agent', 'who answers: /agent friday | veronica | edith | karen | jarvis'],
   ['/files', 'shared files'], ['/status', 'spend and uptime'], ['/run', 'run a shell command'], ['/tool', 'call a tool with JSON'], ['/new', 'start a fresh session'], ['/clear', 'clear this screen'],
 ];
 
@@ -186,7 +186,7 @@ function onMessage(m) {
     case 'exec_start': return exec?.start(m);
     case 'exec_end': return exec?.end(m);
     case 'exec_action_result': return exec?.actionResult(m);
-    case 'terminal_opened': return terminals?.open(m.terminal, ['friday', 'veronica', 'edith'].includes(m.terminal.by) ? m.terminal.by : null);
+    case 'terminal_opened': return terminals?.open(m.terminal, ['friday', 'veronica', 'edith', 'karen'].includes(m.terminal.by) ? m.terminal.by : null);
     case 'terminal_focus': return terminals?.focus(m.id);
     case 'terminal_closed': return terminals?.gone(m.id);
     case 'dev_state': case 'dev_pane': case 'dev_layout': case 'dev_focus': case 'dev_refresh': case 'dev_event': case 'dev_diff': case 'dev_explain':
@@ -512,9 +512,11 @@ const voiceLabel = (v) => `${v.name} · ${v.accent} ${v.gender === 'masculine' ?
 // Each agent reads her own report in her own voice: pick the voice and pace, hear it before keeping it.
 function renderAgentVoices(data) {
   const box = $('s-agents'); if (!box || !data.agents) return;
-  const voices = [...data.voices].sort((a, b) => (b.gender === 'feminine') - (a.gender === 'feminine') || a.name.localeCompare(b.name));
+  const english = [...data.voices].sort((a, b) => (b.gender === 'feminine') - (a.gender === 'feminine') || a.name.localeCompare(b.name));
   box.replaceChildren(...Object.entries(data.agents).map(([key, a]) => {
-    const select = el('select', { 'aria-label': `${a.name}'s voice` }, voices.map((v) => el('option', { value: v.id, text: voiceLabel(v), selected: v.id === a.voice })));
+    // an Urdu agent (Karen) has voices of her own: the server lists them with the agent
+    const own = a.voices ? a.voices.map((v) => el('option', { value: v.id, text: v.name, selected: v.id === a.voice })) : null;
+    const select = el('select', { 'aria-label': `${a.name}'s voice` }, own || english.map((v) => el('option', { value: v.id, text: voiceLabel(v), selected: v.id === a.voice })));
     const speed = el('input', { type: 'range', min: '0.8', max: '1.4', step: '0.05', value: String(a.speed || data.speed), 'aria-label': `${a.name}'s speed` });
     const out = el('output', { text: `${Number(a.speed || data.speed).toFixed(2)}×` });
     const hear = el('button', { type: 'button', class: 'pill', text: 'Hear it' });

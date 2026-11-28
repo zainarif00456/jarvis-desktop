@@ -14,4 +14,4 @@ export async function getJson(path, params = {}) {
 export const evidenceUrl = (run, shot) => `/api/dev/evidence/${encodeURIComponent(run)}/${encodeURIComponent(shot)}`;
 
 /** Who did it, for colours: the agents keep their identity colours (theme.css). */
-export const WHO = { friday: 'var(--friday)', veronica: 'var(--veronica)', edith: 'var(--edith)', jarvis: 'var(--jarvis)', owner: 'var(--you)' };
+export const WHO = { friday: 'var(--friday)', veronica: 'var(--veronica)', edith: 'var(--edith)', karen: 'var(--karen)', jarvis: 'var(--jarvis)', owner: 'var(--you)' };
