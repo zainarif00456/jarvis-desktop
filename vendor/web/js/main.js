@@ -505,6 +505,7 @@ async function loadVoices() {
     $(speed).value = data.speed; $(val).textContent = `${Number(data.speed).toFixed(2)}×`;
     $(sel).replaceChildren(...data.voices.map((v) => el('option', { value: v.id, text: voiceLabel(v), selected: v.id === data.voice })));
   }
+  if (data.listening && $('s-listening')) $('s-listening').value = data.listening;
   renderAgentVoices(data);
 }
 const voiceLabel = (v) => `${v.name} · ${v.accent} ${v.gender === 'masculine' ? '♂' : v.gender === 'feminine' ? '♀' : ''}`;
@@ -583,6 +584,10 @@ function wireStage() {
   $('s-voice').onchange = (e) => changeVoice(e.target.value);
   $('s-preview').onclick = () => previewVoice($('s-voice').value);
   $('s-speed').oninput = (e) => changeSpeed(Number(e.target.value));
+  $('s-listening').onchange = async (e) => {
+    const ok = await postVoice({ listening: e.target.value });
+    toast(ok ? (e.target.value === 'bilingual' ? 'Listening for English and Urdu.' : 'Listening for English only.') : 'Could not change how I listen.');
+  };
   let saved = 1; try { saved = Number(localStorage.getItem('jarvis.volume') ?? 1); } catch { /* storage unavailable */ }
   voice.volume = Number.isFinite(saved) ? saved : 1; $('s-volume').value = String(voice.volume);
   $('s-volume').oninput = (e) => { const v = Number(e.target.value); voice.setVolume(v); try { localStorage.setItem('jarvis.volume', String(v)); } catch { /* ignore */ } };
