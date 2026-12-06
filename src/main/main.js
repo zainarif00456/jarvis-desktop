@@ -178,13 +178,27 @@ function registerOne(accel, fn) {
   } catch (e) { st.error = `Invalid shortcut: ${e.message}`; }
   return st;
 }
+// Earbud tap = the headset's play/pause key. Grabbed only while a call is live (and the setting is on), so a music player gets its keys back the rest of the time.
+let earbudGrabbed = false;
+function syncEarbudKey() {
+  const want = !!store?.get('earbudMute') && callMuted.enabled;
+  if (want === earbudGrabbed) return;
+  if (want) {
+    try { earbudGrabbed = globalShortcut.register('MediaPlayPause', () => { log('earbud tap (media play/pause)'); toggleMute('earbud'); }); } catch { earbudGrabbed = false; }
+    log('earbud key', earbudGrabbed ? 'grabbed (call live)' : 'could not be grabbed');
+  } else {
+    try { globalShortcut.unregister('MediaPlayPause'); } catch { /* gone */ }
+    earbudGrabbed = false; log('earbud key released');
+  }
+}
 function registerHotkey() {
-  globalShortcut.unregisterAll();
+  globalShortcut.unregisterAll(); earbudGrabbed = false;
   const accel = store.get('hotkey');
   hotkeyState = registerOne(accel, () => { log('hotkey fired', accel); toggleMute('hotkey'); });
   const oa = store.get('overlayHotkey');
   overlayHotkeyState = registerOne(oa === accel ? '' : oa, () => { log('overlay hotkey fired', oa); const hidden = overlay.toggleSuppressed(); log('overlay', hidden ? 'hidden by hotkey' : 'allowed again'); refreshTray(); });
   log('hotkey', hotkeyState, 'overlay hotkey', overlayHotkeyState);
+  syncEarbudKey();
 }
 
 // ------------------------------------------------------------------ settings
@@ -193,6 +207,7 @@ function applySettings(patch) {
   store.set(patch);
   if ('alwaysOnTop' in patch) { win?.setAlwaysOnTop(!!patch.alwaysOnTop); buildMenu(); }
   if ('hotkey' in patch || 'overlayHotkey' in patch) registerHotkey();
+  if ('earbudMute' in patch) syncEarbudKey();
   if ('overlay' in patch) overlay?.evaluate();
   if ('startOnLogin' in patch) {
     try { setAutostart(!!patch.startOnLogin); } catch (e) { log('login item failed', e.message); }
@@ -242,7 +257,7 @@ ipcMain.handle('settings:save', (e, patch) => {
   const clean = {};
   try {
     if ('baseUrl' in patch) clean.baseUrl = normalizeBaseUrl(patch.baseUrl);
-    for (const k of ['alwaysOnTop', 'startOnLogin', 'closeToTray', 'notifications', 'overlay']) if (k in patch) clean[k] = !!patch[k];
+    for (const k of ['alwaysOnTop', 'startOnLogin', 'closeToTray', 'notifications', 'overlay', 'earbudMute']) if (k in patch) clean[k] = !!patch[k];
     if ('hotkey' in patch) clean.hotkey = String(patch.hotkey || '').trim();
     if ('overlayHotkey' in patch) clean.overlayHotkey = String(patch.overlayHotkey || '').trim();
     for (const k of ['audioInput', 'audioOutput']) if (k in patch) clean[k] = audio.cleanChoice(patch[k]);
@@ -267,7 +282,7 @@ ipcMain.handle('settings:forget', (e, baseUrl) => { if (!fromSettings(e)) return
 ipcMain.handle('settings:open-app', async (e) => { if (!fromSettings(e)) return { state: 'forbidden' }; await loadApp(); return { state: serverStatus.state }; });
 ipcMain.on('desktop:mute-state', (e, s) => {
   if (!onGateway(e.sender)) return;
-  callMuted = { muted: !!s.muted, enabled: !!s.enabled }; refreshTray();
+  callMuted = { muted: !!s.muted, enabled: !!s.enabled }; syncEarbudKey(); refreshTray();
 });
 ipcMain.on('desktop:mute-result', (_e, r) => {
   log('mute result', r);

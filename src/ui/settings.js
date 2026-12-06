@@ -17,7 +17,7 @@ async function refresh() {
   cfg = await window.jd.get();
   $('base').value = cfg.baseUrl; showUsing();
   $('hotkey').value = cfg.hotkey;
-  for (const k of ['alwaysOnTop', 'closeToTray', 'startOnLogin', 'notifications', 'overlay']) $(k).checked = !!cfg[k];
+  for (const k of ['alwaysOnTop', 'closeToTray', 'startOnLogin', 'notifications', 'overlay', 'earbudMute']) $(k).checked = !!cfg[k];
   $('overlayHotkey').value = cfg.overlayHotkey || '';
   if (cfg.overlayHotkeyState?.error) say('ohk-out', cfg.overlayHotkeyState.error, 'warn');
   else if (cfg.overlayHotkeyState?.registered) say('ohk-out', `Overlay hotkey active: ${cfg.overlayHotkeyState.accelerator}`, 'ok');
@@ -87,7 +87,7 @@ function recorder(id, clearId, outId) {
 recorder('hotkey', 'hk-clear', 'hk-out'); recorder('overlayHotkey', 'ohk-clear', 'ohk-out');
 $('save').onclick = async () => {
   const r = await window.jd.save({ baseUrl: $('base').value, hotkey: $('hotkey').value, alwaysOnTop: $('alwaysOnTop').checked, closeToTray: $('closeToTray').checked,
-    startOnLogin: $('startOnLogin').checked, notifications: $('notifications').checked, overlay: $('overlay').checked, overlayHotkey: $('overlayHotkey').value,
+    startOnLogin: $('startOnLogin').checked, notifications: $('notifications').checked, overlay: $('overlay').checked, earbudMute: $('earbudMute').checked, overlayHotkey: $('overlayHotkey').value,
     audioInput: $('audioInput').value, audioOutput: $('audioOutput').value });
   if (!r.ok) return say('save-out', r.error, 'bad');
   cfg = r.settings; say('save-out', 'Saved. Connecting…', 'ok');

@@ -12,6 +12,7 @@ const DEFAULTS = {
   startOnLogin: false,
   closeToTray: true,
   notifications: true,
+  earbudMute: true,           // a tap on connected earbuds (media play/pause) toggles mute while a call is live
   overlay: true,              // hologram overlay over other apps (see docs/OVERLAY.md)
   overlayHotkey: 'CommandOrControl+Shift+H',   // hide / show the overlay instantly
   audioInput: 'auto',         // 'auto' = a non-Bluetooth mic | 'laptop' | 'system' | a device name (docs/AUDIO.md)
