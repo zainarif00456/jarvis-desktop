@@ -10,6 +10,7 @@ const { createOverlay } = require('./overlay');
 const { createDevBrowser } = require('./devbrowser');
 const { createPaneWindows } = require('./devwindows');
 const audio = require('./audio');
+const { createEarbudWatcher } = require('./earbud');
 
 const ROOT = path.join(__dirname, '..', '..');
 const UI = path.join(ROOT, 'src', 'ui');
@@ -178,17 +179,31 @@ function registerOne(accel, fn) {
   } catch (e) { st.error = `Invalid shortcut: ${e.message}`; }
   return st;
 }
-// Earbud tap = the headset's play/pause key. Grabbed only while a call is live (and the setting is on), so a music player gets its keys back the rest of the time.
+// Earbud tap. Read straight from the kernel input device (every tap, whether the earbud sends Play, Pause or Play/Pause);
+// if that is not allowed (user not in the `input` group, or not Linux) fall back to grabbing the MediaPlayPause key.
+// Active only while a call is live (and the setting is on), so a music player gets its keys back the rest of the time.
 let earbudGrabbed = false;
+let earbudFallbackTimer = null;
+const earbudWatcher = createEarbudWatcher({ log, onTap: () => { log('earbud tap (input device)'); toggleMute('earbud'); } });
 function syncEarbudKey() {
   const want = !!store?.get('earbudMute') && callMuted.enabled;
   if (want === earbudGrabbed) return;
+  earbudGrabbed = want;
+  clearTimeout(earbudFallbackTimer);
   if (want) {
-    try { earbudGrabbed = globalShortcut.register('MediaPlayPause', () => { log('earbud tap (media play/pause)'); toggleMute('earbud'); }); } catch { earbudGrabbed = false; }
-    log('earbud key', earbudGrabbed ? 'grabbed (call live)' : 'could not be grabbed');
+    if (process.platform === 'linux') earbudWatcher.start();
+    log('earbud key', 'listening (call live)');
+    // No readable input device after a moment: fall back to the media key (catches only the Play/Pause key).
+    earbudFallbackTimer = setTimeout(() => {
+      if (!earbudGrabbed || earbudWatcher.isActive()) return;
+      let ok = false;
+      try { ok = globalShortcut.register('MediaPlayPause', () => { log('earbud tap (media play/pause)'); toggleMute('earbud'); }); } catch { ok = false; }
+      log('earbud input device unavailable', earbudWatcher.lastError() || 'none found', ok ? 'using media key fallback' : 'media key fallback could not be grabbed');
+    }, 1500);
   } else {
+    earbudWatcher.stop();
     try { globalShortcut.unregister('MediaPlayPause'); } catch { /* gone */ }
-    earbudGrabbed = false; log('earbud key released');
+    log('earbud key released');
   }
 }
 function registerHotkey() {
