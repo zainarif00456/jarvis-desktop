@@ -1,8 +1,8 @@
 {
- "sourceCommit": "c410e2fe5dec833362c354d6dbd89f4f9e3970ec",
+ "sourceCommit": "e3507779ec22f76113fa8deb5f707021b14bf865",
  "serverVersion": "0.1.0",
  "uncommittedAtSync": 0,
- "syncedAt": "2026-11-28T15:07:55.058Z",
+ "syncedAt": "2026-12-01T17:42:01.904Z",
  "fileCount": 88,
  "files": {
   "css/agents.css": "e1036bef82f954f47826031a2edf4185c1093f6e62281d63b3228cf35bd527cf",
@@ -21,7 +21,7 @@
   "dev-window.html": "a9b0665675d48d3066426c49b9c3bba402ad09c0b95d5cae90e57ebb131e8012",
   "img/arc-v.svg": "8dfc675d0033564fa92669e05d48e42079cce8e81f2938ca47ace18380afbd27",
   "img/arc.svg": "2d3253000f3a14f3e36d7ad16225e0bc55eac6f67a0a76030b01917a976fb2a6",
-  "index.html": "1c5ebf5dfc359425e18f1d8d74e15956ff5807d9883c9f0c69d380cf2b8ababe",
+  "index.html": "54cbb3c91854d2da8721a61650a32a6c1b11ba91d2dbe96ca29bc63f23dd3ef7",
   "js/agents.js": "86319dafa9885ab26c480f15faef510e56c924aed8d306075dfefb98ec6530be",
   "js/blocks/data.js": "4cc10e527c735b547c246fc2b4fc49862ed73d8ed1c753019c3106f9427e9247",
   "js/brains.js": "69a60e3ca7cda6b34eacba3a85cf545d293603c52075a18fbd10dcfffd3071f2",
@@ -58,7 +58,7 @@
   "js/holo.js": "de62e4b0b1484972ce20b5ef0f1047c6b66d1a626fe1036d2f7a5cd6f4cbe89a",
   "js/holowin.js": "48136d449421bbd79d8ec2cfe73b082a365023eb96815292bdf7600ca7c38fd7",
   "js/hud.js": "4824070130e8daeb227bf94d34eb627a9d85f03cb2a71a021a2a4d47bf8c3e9d",
-  "js/main.js": "ae54115e63891fecd1f7346a3fc11cb24193b69756177b108f4f118fc2e876ec",
+  "js/main.js": "2af511b1d0e3185a498026c2b26ad543363218f8e1f160dc4d5df77965250af0",
   "js/mic-worklet.js": "646cce720407019360db97b2b75b1041f143654d2d7863d40f1cef72016d537a",
   "js/net.js": "cd3790f8171d84ac71f0a83e45e68fd0005f8161355a483df13e59613960277f",
   "js/neural/core.js": "b65471ee2e16b73c655a2f078f1979cceb530e20eb2ff221e547726f70e0fda6",

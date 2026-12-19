@@ -2,7 +2,7 @@
  "note": "sha256 of every vendor/web file the desktop patch layer (patches/apply.js) changes or adds",
  "files": {
   "css/cards.css": "cfa6686398970137b90eb3272e48a1102057d2207469540941f3fc73e8c9be43",
-  "index.html": "83b0375956c420a9a7ccdd073d852396a36f48b1db18a9c93061f297bc475c5a",
+  "index.html": "d4605927360437f38063257e7d217b26512cca514ac20154cdca10b5b88bd799",
   "js/cameras.js": "059acfcd46c49d924cc586c48fff5c22ebafece9cda13edebd81e74a09a222ba",
   "js/cards.js": "226dc16b37b92780288803137eba985ec71f5a9ad6b05ab9a589568414f0a148",
   "js/deck.js": "50a373a53a746e21d7de05ebb4199863ef3e9e0f4b6b0ca1b5f41345e3e6dfeb",
