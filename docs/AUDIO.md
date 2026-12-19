@@ -48,3 +48,16 @@ The app's own code never mutes (mute only happens from the page's button, the ho
 ## Known limit
 If something else (another app, `wpctl`) puts the earbuds into the call profile while the system default output is the earbuds, that
 output goes to a silent sink on this computer. Choose "Laptop speakers" or switch the card back to A2DP in that case.
+
+## Earbud tap = mute / unmute (Linux)
+Settings → "Earbud tap mutes the call" (`earbudMute`). Active only while a call is live, so music players keep their keys otherwise.
+The earbud sends a tap differently in each mode, so there are two paths, both ending in the same mute toggle (log line `earbud tap (...)`, tray and page state update as for the hotkey):
+
+| mode | what the earbud sends | how Jarvis sees it |
+| --- | --- | --- |
+| music / A2DP | AVRCP key (Play, Pause, Next...) as an input device named `... (AVRCP)` | reads `/dev/input/eventN` (`src/main/earbud.js`), any key except volume/mute. Needs the user in group `input` (log out and in once after `usermod -aG input $USER`). Without it, falls back to grabbing the `MediaPlayPause` key. |
+| call / HFP (`headset-head-unit`) | no key, no input event; an RFCOMM AT command, `AT+CHUP` (hang-up) on the TRANCE AIRBUD 815 | PipeWire has no phone stack (no oFono/hsphfpd), so it drops the command and logs `spa.bluez5.native: RFCOMM receive command but modem not available: AT+CHUP` to the user journal. `src/main/hfp.js` follows `journalctl --user -u wireplumber -f -n 0` and treats `AT+CHUP`, `AT+CKPD`, `AT+BVRA`, `AT+BLDN` as a tap. No special permission needed. |
+
+Debounce: repeats within 1 s are one tap (earbuds were seen repeating the command for several seconds, and the input path sees Play+Pause pairs within 350 ms). A deliberate second tap after that toggles again, so double tap = mute then unmute.
+
+Tradeoff of the call-mode path: it relies on a WirePlumber/PipeWire 1.4.x log message, not a stable API. If a PipeWire update changes the text, call-mode taps stop being seen (the log shows `earbud hfp watch open` but no `earbud tap (hfp ...)`); music-mode taps are unaffected. The alternative, acting as an HFP audio gateway over D-Bus (oFono/hsphfpd), would replace PipeWire's own HFP handling and was not worth the breakage. Tested with sample journal lines (`test/hfp.test.js`); real-earbud behaviour is noted in the commit/report.

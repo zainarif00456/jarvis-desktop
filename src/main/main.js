@@ -11,6 +11,7 @@ const { createDevBrowser } = require('./devbrowser');
 const { createPaneWindows } = require('./devwindows');
 const audio = require('./audio');
 const { createEarbudWatcher } = require('./earbud');
+const { createHfpWatcher } = require('./hfp');
 
 const ROOT = path.join(__dirname, '..', '..');
 const UI = path.join(ROOT, 'src', 'ui');
@@ -185,13 +186,15 @@ function registerOne(accel, fn) {
 let earbudGrabbed = false;
 let earbudFallbackTimer = null;
 const earbudWatcher = createEarbudWatcher({ log, onTap: () => { log('earbud tap (input device)'); toggleMute('earbud'); } });
+// Call mode (HFP): the earbud sends no key at all, only an AT command that PipeWire logs to the user journal; follow that.
+const hfpWatcher = createHfpWatcher({ log, onTap: (cmd) => { log('earbud tap (hfp ' + cmd + ')'); toggleMute('earbud'); } });
 function syncEarbudKey() {
   const want = !!store?.get('earbudMute') && callMuted.enabled;
   if (want === earbudGrabbed) return;
   earbudGrabbed = want;
   clearTimeout(earbudFallbackTimer);
   if (want) {
-    if (process.platform === 'linux') earbudWatcher.start();
+    if (process.platform === 'linux') { earbudWatcher.start(); hfpWatcher.start(); }
     log('earbud key', 'listening (call live)');
     // No readable input device after a moment: fall back to the media key (catches only the Play/Pause key).
     earbudFallbackTimer = setTimeout(() => {
@@ -201,7 +204,7 @@ function syncEarbudKey() {
       log('earbud input device unavailable', earbudWatcher.lastError() || 'none found', ok ? 'using media key fallback' : 'media key fallback could not be grabbed');
     }, 1500);
   } else {
-    earbudWatcher.stop();
+    earbudWatcher.stop(); hfpWatcher.stop();
     try { globalShortcut.unregister('MediaPlayPause'); } catch { /* gone */ }
     log('earbud key released');
   }
@@ -384,6 +387,6 @@ app.whenReady().then(async () => {
   if (process.env.JARVIS_DESKTOP_AUTOQUIT_MS) setTimeout(quit, Number(process.env.JARVIS_DESKTOP_AUTOQUIT_MS));
 });
 app.on('before-quit', () => { quitting = true; paneWindows?.closeAll(); });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); clearInterval(healthTimer); gateway?.close(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); hfpWatcher.stop(); clearInterval(healthTimer); gateway?.close(); });
 app.on('window-all-closed', () => { if (quitting || !tray) app.quit(); });
 app.on('activate', () => showWindow());
