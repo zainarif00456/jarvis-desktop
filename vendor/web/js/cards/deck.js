@@ -43,14 +43,14 @@ export class CardDeck {
   }
 
   /** card_open: draw a new card (or replace the one with this id). Throws a plain Error when it cannot. */
-  open({ id, spec, step = null, auto = false, ttl = 0 }) {
+  open({ id, spec, step = null, auto = false, ttl = 0, hold = false }) {
     if (!id) throw new Error('a card needs an id');
     if (this.cards.has(id)) return this.get(id).update({ spec, keep_step: false });
     const { spec: clean, notes } = guard(spec);
     if (this.cards.size >= MAX_OPEN) throw new Error('too many cards are open on this screen');
     this.showStage?.();
     const at = isCompact() ? null : findSpot(sizeFor(clean.size), this.area(), this.others(), this.core());
-    const card = new Card({ id, spec: clean, step, auto, ttl }, {
+    const card = new Card({ id, spec: clean, step, auto, ttl, hold }, {
       send: this.send, toast: this.toast, at,
       fit: (c, size) => this.fit(c, size),
       pinned: (c) => !!this.workspace?.pins?.has(c.id),

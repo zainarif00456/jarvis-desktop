@@ -9,6 +9,7 @@ import { HoloWindow, windows } from '../holowin.js';
 import { guard } from './spec.js';
 import { sizeFor, MIN_SCALE, MAX_SCALE } from './placement.js';
 import { buttonOp } from './actions.js';
+import { ReadingClock } from './reading.js';
 import { renderBlock, handles } from './blocks/index.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -17,9 +18,14 @@ const SIZE_NAMES = ['small', 'medium', 'large', 'wide', 'tall'];
 
 export class Card {
   /** deps: { send(payload), toast(text), fit(card, size) -> rect, at: rect, onClose(card) } */
-  constructor({ id, spec, step = null, auto = false, ttl = 0 }, deps) {
+  constructor({ id, spec, step = null, auto = false, ttl = 0, hold = false }, deps) {
     this.id = id; this.deps = deps; this.auto = auto;
-    this.ttl = Math.max(0, Number(ttl) || 0); this.timer = 0; this.held = new Set(); this.autoClosed = false;
+    this.autoClosed = false;
+    this.clock = new ReadingClock({
+      ttl, onExpire: () => this.expire(),
+      blocked: () => !!(this.win?.closed || this.win?.minimised || this.win?.full || this.deps.pinned?.(this)),
+    });
+    this.ttl = this.clock.ttl;
     this.size = spec.size; this.scaleBy = 1; this.step = null; this.zoomed = ''; this.zoomLevel = 1; this.zoomOwner = null;
     this.ctx = { changed: () => this.changed(), act: (b, how) => this.act(b, how) };
     const px = sizeFor(spec.size);
@@ -27,7 +33,7 @@ export class Card {
       id, kind: 'card', title: spec.title, width: px.w, height: px.h, minW: 240, minH: 160, at: deps.at,
       className: `card ac-${spec.accent} kd-${spec.kind}`, item: { type: 'card', id, name: spec.title, kind: spec.kind },
       tags: auto ? [el('span', { class: 'cd-tag', text: 'AUTO' })] : [],
-      onClose: () => { clearTimeout(this.timer); this.destroyBlocks(); deps.onClose?.(this); },
+      onClose: () => { this.clock.stop(); this.destroyBlocks(); deps.onClose?.(this); },
     });
     this.win.extra = () => ({ card: this.summary() });
     this.root = el('div', { class: 'cd' });
@@ -35,6 +41,7 @@ export class Card {
     this.build(spec);
     if (step !== null && step !== undefined) this.setStep(step, { scroll: false });
     this.watch();
+    if (hold) this.clock.hold('voice');   // Jarvis is still speaking about it: the countdown waits for him
     this.rearm();
   }
 
@@ -43,28 +50,20 @@ export class Card {
   // clicks or has focus in the card, and starts again (in full) when they leave or after Jarvis has
   // acted on it by voice. A card the owner placed by hand (pinned) never closes by itself.
   watch() {
-    const el = this.win.el;
-    const hold = (why) => { this.held.add(why); clearTimeout(this.timer); };
-    const free = (why) => { this.held.delete(why); this.rearm(); };
-    el.addEventListener('pointerenter', () => hold('hover'));
-    el.addEventListener('pointerleave', () => free('hover'));
-    el.addEventListener('pointerdown', () => { hold('press'); });
-    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => free('press'));
-    el.addEventListener('focusin', () => hold('focus'));
-    el.addEventListener('focusout', () => free('focus'));
+    const el = this.win.el, c = this.clock;
+    el.addEventListener('pointerenter', () => c.hold('hover'));
+    el.addEventListener('pointerleave', () => c.free('hover'));
+    el.addEventListener('pointerdown', () => c.hold('press'));
+    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => c.free('press'));
+    el.addEventListener('focusin', () => c.hold('focus'));
+    el.addEventListener('focusout', () => c.free('focus'));
   }
 
   /** Start the full reading time again (nothing happens while the card is held, pinned or untimed). */
-  rearm() {
-    clearTimeout(this.timer);
-    if (!this.ttl || this.held.size || this.win.closed || this.deps.pinned?.(this)) return;
-    this.timer = setTimeout(() => this.expire(), this.ttl * 1000);
-  }
+  rearm() { this.clock.rearm(); }
 
   expire() {
     if (this.win.closed) return;
-    // still being read or worked on, placed by hand, or put away: not now
-    if (this.held.size || this.win.minimised || this.win.full || this.deps.pinned?.(this)) return this.rearm();
     this.autoClosed = true;
     this.deps.onAuto?.(this);
     this.win.close();
@@ -92,7 +91,11 @@ export class Card {
   // ---- what the server (and the owner) can do ---------------------------------------------
   /** Returns a short sentence on success; throws a plain Error when it cannot (sent back as the refusal). */
   async apply(op, a = {}) {
-    this.rearm();   // Jarvis acted on it by voice: the reading time starts again
+    if (op === 'hold') {   // Jarvis is speaking about it (on) / has finished (off: the reading time starts)
+      if (a.on === false) this.clock.free('voice'); else this.clock.hold('voice');
+      return a.on === false ? 'released' : 'held while he speaks';
+    }
+    this.clock.touch();   // Jarvis acted on it by voice: the reading time starts again
     switch (op) {
       case 'scale': return this.rescale(a);
       case 'zoom': return this.zoom(a);
