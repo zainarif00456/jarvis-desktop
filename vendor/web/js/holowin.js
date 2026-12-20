@@ -23,7 +23,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const IDLE_MS = 2600;  // full screen: the controls fade after this long without the mouse moving
 
 function saved(id) { try { return JSON.parse(localStorage.getItem(`jarvis.win.${id}`) || 'null'); } catch { return null; } }
-function save(id, geo) { try { localStorage.setItem(`jarvis.win.${id}`, JSON.stringify(geo)); } catch { /* storage unavailable */ } }
+function save(id, geo) { if (id.startsWith('card-')) return; try { localStorage.setItem(`jarvis.win.${id}`, JSON.stringify(geo)); } catch { /* storage unavailable */ } }
 function changed(win, what) { for (const fn of listeners) { try { fn(win, what); } catch (err) { console.error(err); } } }
 
 const ICON = {
@@ -50,6 +50,7 @@ export class HoloWindow {
     this.minW = o.minW || 320; this.minH = o.minH || 220; this.resizable = o.resizable !== false;
     this.maximised = false; this.minimised = false; this.closed = false; this.item = o.item || null;
     this.persona = o.persona || null;
+    this.at = o.at || null;   // where to open (cards: a free place found by js/cards/placement.js)
     this.movable = o.movable !== false;   // false: fixed in place (the stage debrief)   // the AI this portal belongs to (presence: its colour while it is in front)
     this.titleEl = el('span', { class: 'hw-title', text: o.title || '' });
     this.tagsEl = el('span', { class: 'hw-tags' }, ...(o.tags || []));
@@ -82,7 +83,7 @@ export class HoloWindow {
     const vw = window.innerWidth; const vh = window.innerHeight;
     if (isCompact()) { this.el.classList.add('sheet'); return; }
     if (!this.movable) return;   // placed by its own CSS
-    const geo = saved(this.id);
+    const geo = saved(this.id) || this.at;
     const width = clamp(geo?.w || w, this.minW, vw - 24); const height = clamp(geo?.h || h, this.minH, vh - 24);
     const off = (cascade++ % 6) * 26;
     const left = clamp(geo?.x ?? (vw - width) / 2 + off - 52, 8, Math.max(8, vw - width - 8));

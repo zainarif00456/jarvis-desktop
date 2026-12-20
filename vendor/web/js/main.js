@@ -13,6 +13,7 @@ import { renderActivity, renderFiles, renderTeam, renderSessions, renderBriefing
 import { el, copyText, duration, fmtBytes, persona } from './util.js';
 import { initDeck } from './deck.js';
 import { ScreenController } from './screen.js';
+import { CardDeck } from './cards/deck.js';
 import { PerfGovernor } from './perf.js';
 import { windows } from './holowin.js';
 import { RecordingChips } from './recordings.js';
@@ -105,6 +106,8 @@ function startApp() {
   $('rb-work').onclick = () => { const level = exec.cycleLevel(); $('rb-work').dataset.level = level; toast(`Live work view: ${level}`); };
   $('rb-work').dataset.level = exec.level;
   window.__jarvis.exec = () => exec; window.__jarvis.terminals = () => terminals;
+  deck.runtimeCards = new CardDeck({ workspace, send: (p) => !!conn && conn.send(p), toast, showStage: () => { if (document.body.dataset.mode !== 'stage') showMode('stage'); } });   // dynamic cards (js/cards/)
+  window.__jarvis.cards = () => deck.runtimeCards;
   const pointer = new PointerWatch({ onPoint: () => screen?.report() });   // hovering = "this" for Jarvis
   screen = new ScreenController({ deck, workspace, pointer, send: (p) => !!conn && conn.send(p), showStage: () => { if (document.body.dataset.mode !== 'stage') showMode('stage'); } });
   perf = new PerfGovernor({ onTier: (tier) => { orb.setTier(tier); tierFps = tier === 'lite' ? 24 : tier === 'standard' ? 40 : 60; applyFps(); } });
@@ -506,6 +509,8 @@ async function loadVoices() {
     $(sel).replaceChildren(...data.voices.map((v) => el('option', { value: v.id, text: voiceLabel(v), selected: v.id === data.voice })));
   }
   if (data.listening && $('s-listening')) $('s-listening').value = data.listening;
+  if ($('s-cards') && typeof data.cards_auto === 'boolean') $('s-cards').checked = data.cards_auto;
+  if ($('s-card-secs') && Number.isInteger(data.card_seconds)) $('s-card-secs').value = data.card_seconds;
   renderAgentVoices(data);
 }
 const voiceLabel = (v) => `${v.name} · ${v.accent} ${v.gender === 'masculine' ? '♂' : v.gender === 'feminine' ? '♀' : ''}`;
@@ -584,6 +589,8 @@ function wireStage() {
   $('s-voice').onchange = (e) => changeVoice(e.target.value);
   $('s-preview').onclick = () => previewVoice($('s-voice').value);
   $('s-speed').oninput = (e) => changeSpeed(Number(e.target.value));
+  $('s-card-secs').onchange = async (e) => { const n = Math.max(0, Math.min(600, Math.round(Number(e.target.value)) || 0)); e.target.value = n; const ok = await postVoice({ card_seconds: n }); toast(ok ? (n ? `Cards close after ${n} s if you leave them alone.` : 'Cards stay until you close them.') : 'Could not change that.'); };
+  $('s-cards').onchange = async (e) => { const ok = await postVoice({ cards_auto: e.target.checked }); toast(ok ? (e.target.checked ? 'Jarvis may draw cards on his own.' : 'Cards only when you ask.') : 'Could not change that.'); if (!ok) e.target.checked = !e.target.checked; };
   $('s-listening').onchange = async (e) => {
     const ok = await postVoice({ listening: e.target.value });
     toast(ok ? (e.target.value === 'bilingual' ? 'Listening for English and Urdu.' : 'Listening for English only.') : 'Could not change how I listen.');

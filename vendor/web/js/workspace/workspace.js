@@ -51,7 +51,10 @@ export class Workspace {
   }
 
   /** The visible, arrangeable panels (not minimised, not full screen, not phone sheets). */
-  visible() { return windows.all().filter((w) => !w.minimised && !w.full && w.movable !== false && !w.el.classList.contains('sheet')); }
+  visible() { return windows.all().filter((w) => !w.minimised && !w.full && w.movable !== false && w.kind !== 'card' && !w.el.classList.contains('sheet')); }
+
+  /** Dynamic cards: placed by js/cards/deck.js, not by the layout modes. */
+  cards() { return windows.all().filter((w) => w.kind === 'card' && !w.minimised && !w.closed); }
 
   /** A debrief being walked through on the stage (it parks the core on the left). */
   debriefing() { return windows.all().some((w) => w.kind === 'debrief' && !w.minimised); }
@@ -72,10 +75,10 @@ export class Workspace {
   }
 
   /** Lay out every unpinned panel for the current mode. A just-opened panel jumps straight to its place. */
-  reflow({ fresh = null, order = [], main = null } = {}) {
-    const open = this.visible();
+  reflow({ fresh = null, order = [], main = null, withCards = false } = {}) {
+    const open = withCards ? [...this.visible(), ...this.cards()] : this.visible();   // an arrangement places the cards too
     const side = this.debriefing();
-    const docked = side || this.visible().length > 0 || windows.all().some((w) => !w.minimised && w.full);
+    const docked = side || this.visible().length > 0 || this.cards().length > 0 || windows.all().some((w) => !w.minimised && w.full);
     document.body.dataset.docked = side ? 'side' : docked ? '1' : '';
     this.core.dock?.(side ? 'side' : docked);
     if (isCompact() || !open.length) { this.links(); return; }
@@ -97,11 +100,11 @@ export class Workspace {
     if (isCompact()) throw new Error('a phone shows one portal at a time');
     // an arrangement includes portals filling the screen: they step back into the layout
     for (const w of windows.all()) if (!w.minimised && w.full) w.exitFull();
-    const open = this.visible();
+    const open = [...this.visible(), ...this.cards()];
     if (!open.length) throw new Error('nothing is open');
     if (main && !open.some((w) => w.id === main)) throw new Error(`nothing called ${main} is open`);
     this.mode = mode; store.set(MODE_KEY, mode); this.pins.clear();
-    this.reflow({ main, order });
+    this.reflow({ main, order, withCards: true });
     (main ? windows.get(main) : open[0])?.focus();
     return `${open.length} arranged as ${mode}`;
   }
@@ -109,7 +112,7 @@ export class Workspace {
   /** Tell the core where each panel is (its tendrils follow them). */
   links() {
     if (!this.core.setLinks) return;
-    const linked = [...this.visible(), ...windows.all().filter((w) => w.kind === 'debrief' && !w.minimised)];
+    const linked = [...this.visible(), ...this.cards(), ...windows.all().filter((w) => w.kind === 'debrief' && !w.minimised)];
     this.core.setLinks(linked.map((w) => ({ id: w.id, rect: w.anchor?.() || w.geo() })));
   }
 

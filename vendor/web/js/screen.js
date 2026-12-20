@@ -70,7 +70,9 @@ export class ScreenController {
       case 'restore': { const w = this.win(m.target); w.restore(); w.focus(); return ''; }
       case 'maximise': { this.showStage(); const w = this.win(m.target); w.restore(); w.focus(); w.setMax(true); return ''; }
       case 'unmaximise': this.win(m.target).exitFull(); return '';
-      case 'arrange': this.showStage(); return this.workspace.arrange(a.layout || 'grid', { main: a.main || m.target || null, order: a.order || [] });
+      case 'arrange': { this.showStage(); const done = this.workspace.arrange(a.layout || 'grid', { main: a.main || m.target || null, order: a.order || [] }); this.deck.runtimeCards?.rearmAll(); return done; }
+      case 'card_open': return this.deck.runtimeCards.open({ id: a.id || m.target, spec: a.spec, step: a.step ?? null, auto: !!a.auto, ttl: Number(a.ttl) || 0, hold: !!a.hold });
+      case 'card_op': return this.deck.runtimeCards.op(m.target, a);
       case 'zoom': return this.zoom(m.target, a);
       case 'next': case 'previous': return this.step(m.target, m.action === 'next' ? 1 : -1);
       case 'report_open': return this.deck.reports.open(a.id, { section: a.section, full: a.full !== false, briefing: !!a.briefing, asideOf: a.aside_of || null });

@@ -6,7 +6,7 @@
 //                 3 = both sides + one under, 4 = two on each side, more = a grid under it
 //   grid          even grid over the whole area
 //   focus         one big, the rest stacked in a column on the right
-//   side_by_side  first two halves, the rest cascaded on top
+//   side_by_side  two columns, each cut into rows when there are more than two (no overlap)
 //   cascade       overlapping, offset copies
 
 export const GAP = 18;
@@ -29,10 +29,14 @@ function focus(n, a) {
 
 function sideBySide(n, a) {
   if (n < 2) return grid(n, a);
-  const half = (a.w - GAP) / 2;
-  const out = [{ x: a.x, y: a.y, w: half, h: a.h }, { x: a.x + half + GAP, y: a.y, w: half, h: a.h }];
-  for (let i = 2; i < n; i++) out.push({ x: a.x + 40 * (i - 1), y: a.y + 40 * (i - 1), w: half, h: a.h * 0.8 });
-  return out;
+  // two columns; with more than two panels each column is cut into rows, so nothing overlaps
+  const half = (a.w - GAP) / 2; const left = Math.ceil(n / 2); const right = n - left;
+  const col = (count, x) => Array.from({ length: count }, (_, i) => {
+    const h = (a.h - GAP * (count - 1)) / count;
+    return { x, y: a.y + i * (h + GAP), w: half, h };
+  });
+  const l = col(left, a.x); const r = col(right, a.x + half + GAP);
+  return Array.from({ length: n }, (_, i) => (i % 2 === 0 ? l[i / 2] : r[(i - 1) / 2]));
 }
 
 function cascade(n, a) {
