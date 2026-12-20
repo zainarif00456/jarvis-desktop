@@ -188,13 +188,20 @@ let earbudFallbackTimer = null;
 const earbudWatcher = createEarbudWatcher({ log, onTap: () => { log('earbud tap (input device)'); toggleMute('earbud'); } });
 // Call mode (HFP): the earbud sends no key at all, only an AT command that PipeWire logs to the user journal; follow that.
 const hfpWatcher = createHfpWatcher({ log, onTap: (cmd) => { log('earbud tap (hfp ' + cmd + ')'); toggleMute('earbud'); } });
+// The call-mode (HFP) tap listener runs whenever the setting is on, not only while the call is live: the call state flips
+// for a minute or two at a time (reconnects, parked calls) and every tap in those gaps used to be lost.
+function syncHfpWatcher() {
+  if (process.platform !== 'linux') return;
+  if (store?.get('earbudMute')) hfpWatcher.start(); else hfpWatcher.stop();
+}
 function syncEarbudKey() {
+  syncHfpWatcher();
   const want = !!store?.get('earbudMute') && callMuted.enabled;
   if (want === earbudGrabbed) return;
   earbudGrabbed = want;
   clearTimeout(earbudFallbackTimer);
   if (want) {
-    if (process.platform === 'linux') { earbudWatcher.start(); hfpWatcher.start(); }
+    if (process.platform === 'linux') earbudWatcher.start();
     log('earbud key', 'listening (call live)');
     // No readable input device after a moment: fall back to the media key (catches only the Play/Pause key).
     earbudFallbackTimer = setTimeout(() => {
@@ -204,7 +211,7 @@ function syncEarbudKey() {
       log('earbud input device unavailable', earbudWatcher.lastError() || 'none found', ok ? 'using media key fallback' : 'media key fallback could not be grabbed');
     }, 1500);
   } else {
-    earbudWatcher.stop(); hfpWatcher.stop();
+    earbudWatcher.stop();
     try { globalShortcut.unregister('MediaPlayPause'); } catch { /* gone */ }
     log('earbud key released');
   }
