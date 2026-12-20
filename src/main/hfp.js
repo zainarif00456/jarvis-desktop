@@ -4,7 +4,7 @@
 // RFCOMM link as an AT command ("AT+CHUP" hang-up on the earbuds we tested). PipeWire/WirePlumber handles that link; with no
 // phone stack (oFono / hsphfpd) it drops the command and logs one line to the user journal:
 //     spa.bluez5.native: RFCOMM receive command but modem not available: AT+CHUP
-// We follow that journal line (`journalctl --user -u wireplumber -f -n 0`) while a call is live and treat it as a tap.
+// We poll the journal (`journalctl --user -u wireplumber --after-cursor`) while a call is live and treat that line as a tap.
 // Tradeoff: this depends on a log message of WirePlumber/PipeWire 1.4.x (not a stable API) and on the journal being readable
 // by the user. The cleaner alternative, answering the call as an HFP audio gateway over D-Bus (oFono/hsphfpd), would need a phone
 // stack that conflicts with PipeWire's own HFP backend. If the line format changes, taps in call mode stop being seen; the
@@ -26,8 +26,8 @@ function parseHfpLine(line) {
   return TAP_COMMANDS.includes(cmd) ? cmd : null;
 }
 
-function createHfpWatcher({ onTap, log = () => {}, spawnFn = spawn, now = Date.now, retryMs = 5000 }) {
-  let child = null, want = false, buf = '', lastTap = -Infinity, retry = null;
+function createHfpWatcher({ onTap, log = () => {}, spawnFn = spawn, now = Date.now, pollMs = 400 }) {
+  let child = null, want = false, buf = '', lastTap = -Infinity, timer = null, cursor = null;
 
   function feed(text) {
     buf += text;
@@ -43,26 +43,44 @@ function createHfpWatcher({ onTap, log = () => {}, spawnFn = spawn, now = Date.n
     }
   }
 
-  function open() {
+  // `journalctl -f` showed no new lines at all when read through a pipe on this laptop (taps were in the journal but the
+  // follow never delivered them), so we poll: each run prints only what came after the saved cursor.
+  function poll() {
     if (!want || child) return;
-    let c;
-    try { c = spawnFn('journalctl', ['--user', '-u', 'wireplumber', '-f', '-n', '0', '-o', 'cat', '--no-pager'], { stdio: ['ignore', 'pipe', 'ignore'] }); }
-    catch (e) { log('earbud hfp watch failed', e.message); return; }
-    child = c; buf = '';
-    log('earbud hfp watch open');
-    c.stdout.on('data', (d) => feed(d.toString('utf8')));
-    c.on('error', (e) => { log('earbud hfp watch error', e.code || e.message); if (child === c) child = null; });
-    c.on('close', () => { if (child === c) child = null; if (want) { clearTimeout(retry); retry = setTimeout(open, retryMs); retry.unref?.(); } });
+    const args = ['--user', '-u', 'wireplumber', '-o', 'cat', '--no-pager', '--show-cursor'];
+    if (cursor) args.push('--after-cursor=' + cursor); else args.push('-n', '0');
+    let c, out = '';
+    try { c = spawnFn('journalctl', args, { stdio: ['ignore', 'pipe', 'ignore'] }); }
+    catch (e) { log('earbud hfp watch failed', e.message); schedule(); return; }
+    child = c;
+    c.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    const done = () => {
+      if (child !== c) return;
+      child = null;
+      const lines = out.split('\n');
+      for (const l of lines) { const m = /^-- cursor: (\S+)/.exec(l); if (m) cursor = m[1]; }
+      feed(lines.filter((l) => !l.startsWith('-- cursor:')).join('\n') + '\n');
+      schedule();
+    };
+    c.on('error', (e) => { log('earbud hfp watch error', e.code || e.message); done(); });
+    c.on('close', done);
+  }
+
+  function schedule() {
+    if (!want) return;
+    clearTimeout(timer);
+    timer = setTimeout(poll, pollMs);
+    timer.unref?.();
   }
 
   return {
-    start() { if (want) return; want = true; open(); },
+    start() { if (want) return; want = true; cursor = null; log('earbud hfp watch open'); poll(); },
     stop() {
-      want = false; clearTimeout(retry); retry = null;
+      want = false; clearTimeout(timer); timer = null;
       const c = child; child = null;
       if (c) { try { c.kill(); } catch { /* gone */ } }
     },
-    isActive: () => !!child,
+    isActive: () => want,
     feed,   // exposed for tests
   };
 }

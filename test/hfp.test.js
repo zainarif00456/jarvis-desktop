@@ -40,21 +40,27 @@ test('lines split across chunks are reassembled, partial lines do not fire', () 
   w.feed('\n'); assert.strictEqual(n, 1);
 });
 
-test('follows the user journal, stops on stop(), restarts it if it dies while wanted', () => {
+test('polls the user journal from a cursor, never replays the backlog, stops on stop()', async () => {
   const spawned = [];
   const spawnFn = (cmd, args) => {
     const c = new EventEmitter(); c.stdout = new EventEmitter(); c.killed = false; c.kill = () => { c.killed = true; };
     spawned.push({ cmd, args, c }); return c;
   };
   let taps = 0;
-  const w = createHfpWatcher({ onTap: () => taps++, spawnFn, retryMs: 5, now: () => 9e6 });
+  const w = createHfpWatcher({ onTap: () => taps++, spawnFn, pollMs: 5, now: () => 9e6 });
   w.start();
   assert.strictEqual(spawned.length, 1);
   assert.strictEqual(spawned[0].cmd, 'journalctl');
-  assert.deepStrictEqual(spawned[0].args.slice(0, 5), ['--user', '-u', 'wireplumber', '-f', '-n']);
-  assert.ok(spawned[0].args.includes('0'), 'only new lines, never the backlog');
-  spawned[0].c.stdout.emit('data', Buffer.from(L('AT+CHUP') + '\n'));
+  assert.ok(spawned[0].args.includes('--show-cursor'));
+  assert.deepStrictEqual(spawned[0].args.slice(-2), ['-n', '0'], 'first poll: only what comes after now');
+  spawned[0].c.stdout.emit('data', Buffer.from('-- cursor: s=abc\n'));
+  spawned[0].c.emit('close');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(spawned.length, 2);
+  assert.ok(spawned[1].args.includes('--after-cursor=s=abc'));
+  spawned[1].c.stdout.emit('data', Buffer.from(L('AT+CHUP') + '\n-- cursor: s=def\n'));
+  spawned[1].c.emit('close');
   assert.strictEqual(taps, 1); assert.ok(w.isActive());
   w.stop();
-  assert.ok(spawned[0].c.killed); assert.ok(!w.isActive());
+  assert.ok(!w.isActive());
 });
