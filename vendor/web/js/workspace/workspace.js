@@ -75,8 +75,8 @@ export class Workspace {
   }
 
   /** Lay out every unpinned panel for the current mode. A just-opened panel jumps straight to its place. */
-  reflow({ fresh = null, order = [], main = null } = {}) {
-    const open = this.visible();
+  reflow({ fresh = null, order = [], main = null, withCards = false } = {}) {
+    const open = withCards ? [...this.visible(), ...this.cards()] : this.visible();   // an arrangement places the cards too
     const side = this.debriefing();
     const docked = side || this.visible().length > 0 || this.cards().length > 0 || windows.all().some((w) => !w.minimised && w.full);
     document.body.dataset.docked = side ? 'side' : docked ? '1' : '';
@@ -100,11 +100,11 @@ export class Workspace {
     if (isCompact()) throw new Error('a phone shows one portal at a time');
     // an arrangement includes portals filling the screen: they step back into the layout
     for (const w of windows.all()) if (!w.minimised && w.full) w.exitFull();
-    const open = this.visible();
+    const open = [...this.visible(), ...this.cards()];
     if (!open.length) throw new Error('nothing is open');
     if (main && !open.some((w) => w.id === main)) throw new Error(`nothing called ${main} is open`);
     this.mode = mode; store.set(MODE_KEY, mode); this.pins.clear();
-    this.reflow({ main, order });
+    this.reflow({ main, order, withCards: true });
     (main ? windows.get(main) : open[0])?.focus();
     return `${open.length} arranged as ${mode}`;
   }

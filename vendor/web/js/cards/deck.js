@@ -43,16 +43,18 @@ export class CardDeck {
   }
 
   /** card_open: draw a new card (or replace the one with this id). Throws a plain Error when it cannot. */
-  open({ id, spec, step = null, auto = false }) {
+  open({ id, spec, step = null, auto = false, ttl = 0 }) {
     if (!id) throw new Error('a card needs an id');
     if (this.cards.has(id)) return this.get(id).update({ spec, keep_step: false });
     const { spec: clean, notes } = guard(spec);
     if (this.cards.size >= MAX_OPEN) throw new Error('too many cards are open on this screen');
     this.showStage?.();
     const at = isCompact() ? null : findSpot(sizeFor(clean.size), this.area(), this.others(), this.core());
-    const card = new Card({ id, spec: clean, step, auto }, {
+    const card = new Card({ id, spec: clean, step, auto, ttl }, {
       send: this.send, toast: this.toast, at,
       fit: (c, size) => this.fit(c, size),
+      pinned: (c) => !!this.workspace?.pins?.has(c.id),
+      onAuto: (c) => this.send({ type: 'card_closed', card: c.id, reason: 'auto' }),   // tell the server: its screen state stays true
       onClose: (c) => { this.cards.delete(c.id); },
     });
     this.cards.set(id, card);
@@ -76,6 +78,9 @@ export class CardDeck {
     const spot = findSpot(size, area, others, core);
     return spot.overlap ? grown : { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
   }
+
+  /** The pins were let go (an arrangement): every card's reading time starts again. */
+  rearmAll() { for (const c of this.cards.values()) c.rearm(); }
 
   later() { clearTimeout(this.timer); this.timer = setTimeout(() => this.settle(), SETTLE_DELAY_MS); }
 

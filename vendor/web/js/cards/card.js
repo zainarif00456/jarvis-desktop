@@ -17,8 +17,9 @@ const SIZE_NAMES = ['small', 'medium', 'large', 'wide', 'tall'];
 
 export class Card {
   /** deps: { send(payload), toast(text), fit(card, size) -> rect, at: rect, onClose(card) } */
-  constructor({ id, spec, step = null, auto = false }, deps) {
+  constructor({ id, spec, step = null, auto = false, ttl = 0 }, deps) {
     this.id = id; this.deps = deps; this.auto = auto;
+    this.ttl = Math.max(0, Number(ttl) || 0); this.timer = 0; this.held = new Set(); this.autoClosed = false;
     this.size = spec.size; this.scaleBy = 1; this.step = null; this.zoomed = ''; this.zoomLevel = 1; this.zoomOwner = null;
     this.ctx = { changed: () => this.changed(), act: (b, how) => this.act(b, how) };
     const px = sizeFor(spec.size);
@@ -26,13 +27,47 @@ export class Card {
       id, kind: 'card', title: spec.title, width: px.w, height: px.h, minW: 240, minH: 160, at: deps.at,
       className: `card ac-${spec.accent} kd-${spec.kind}`, item: { type: 'card', id, name: spec.title, kind: spec.kind },
       tags: auto ? [el('span', { class: 'cd-tag', text: 'AUTO' })] : [],
-      onClose: () => { this.destroyBlocks(); deps.onClose?.(this); },
+      onClose: () => { clearTimeout(this.timer); this.destroyBlocks(); deps.onClose?.(this); },
     });
     this.win.extra = () => ({ card: this.summary() });
     this.root = el('div', { class: 'cd' });
     this.win.body.append(this.root);
     this.build(spec);
     if (step !== null && step !== undefined) this.setStep(step, { scroll: false });
+    this.watch();
+    this.rearm();
+  }
+
+  // ---- reading time: an untouched card closes itself ------------------------------------------
+  // The server sends `ttl` seconds (0 = never). The timer stands still while the owner hovers,
+  // clicks or has focus in the card, and starts again (in full) when they leave or after Jarvis has
+  // acted on it by voice. A card the owner placed by hand (pinned) never closes by itself.
+  watch() {
+    const el = this.win.el;
+    const hold = (why) => { this.held.add(why); clearTimeout(this.timer); };
+    const free = (why) => { this.held.delete(why); this.rearm(); };
+    el.addEventListener('pointerenter', () => hold('hover'));
+    el.addEventListener('pointerleave', () => free('hover'));
+    el.addEventListener('pointerdown', () => { hold('press'); });
+    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => free('press'));
+    el.addEventListener('focusin', () => hold('focus'));
+    el.addEventListener('focusout', () => free('focus'));
+  }
+
+  /** Start the full reading time again (nothing happens while the card is held, pinned or untimed). */
+  rearm() {
+    clearTimeout(this.timer);
+    if (!this.ttl || this.held.size || this.win.closed || this.deps.pinned?.(this)) return;
+    this.timer = setTimeout(() => this.expire(), this.ttl * 1000);
+  }
+
+  expire() {
+    if (this.win.closed) return;
+    // still being read or worked on, placed by hand, or put away: not now
+    if (this.held.size || this.win.minimised || this.win.full || this.deps.pinned?.(this)) return this.rearm();
+    this.autoClosed = true;
+    this.deps.onAuto?.(this);
+    this.win.close();
   }
 
   // ---- building ---------------------------------------------------------------------------
@@ -57,6 +92,7 @@ export class Card {
   // ---- what the server (and the owner) can do ---------------------------------------------
   /** Returns a short sentence on success; throws a plain Error when it cannot (sent back as the refusal). */
   async apply(op, a = {}) {
+    this.rearm();   // Jarvis acted on it by voice: the reading time starts again
     switch (op) {
       case 'scale': return this.rescale(a);
       case 'zoom': return this.zoom(a);

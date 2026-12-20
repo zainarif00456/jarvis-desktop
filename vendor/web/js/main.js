@@ -510,6 +510,7 @@ async function loadVoices() {
   }
   if (data.listening && $('s-listening')) $('s-listening').value = data.listening;
   if ($('s-cards') && typeof data.cards_auto === 'boolean') $('s-cards').checked = data.cards_auto;
+  if ($('s-card-secs') && Number.isInteger(data.card_seconds)) $('s-card-secs').value = data.card_seconds;
   renderAgentVoices(data);
 }
 const voiceLabel = (v) => `${v.name} · ${v.accent} ${v.gender === 'masculine' ? '♂' : v.gender === 'feminine' ? '♀' : ''}`;
@@ -588,6 +589,7 @@ function wireStage() {
   $('s-voice').onchange = (e) => changeVoice(e.target.value);
   $('s-preview').onclick = () => previewVoice($('s-voice').value);
   $('s-speed').oninput = (e) => changeSpeed(Number(e.target.value));
+  $('s-card-secs').onchange = async (e) => { const n = Math.max(0, Math.min(600, Math.round(Number(e.target.value)) || 0)); e.target.value = n; const ok = await postVoice({ card_seconds: n }); toast(ok ? (n ? `Cards close after ${n} s if you leave them alone.` : 'Cards stay until you close them.') : 'Could not change that.'); };
   $('s-cards').onchange = async (e) => { const ok = await postVoice({ cards_auto: e.target.checked }); toast(ok ? (e.target.checked ? 'Jarvis may draw cards on his own.' : 'Cards only when you ask.') : 'Could not change that.'); if (!ok) e.target.checked = !e.target.checked; };
   $('s-listening').onchange = async (e) => {
     const ok = await postVoice({ listening: e.target.value });
