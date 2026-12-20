@@ -1,0 +1,12 @@
+extends: electron-builder.yml
+appId: com.zain.jarvis-desktop-cards-test
+productName: Jarvis Cards Test
+directories:
+  output: dist-cards-test
+  buildResources: build
+artifactName: jarvis-cards-test-${version}-${os}-${arch}.${ext}
+linux:
+  target: [{ target: dir, arch: [x64] }]
+  desktop:
+    entry:
+      StartupWMClass: jarvis-cards-test

@@ -51,7 +51,10 @@ export class Workspace {
   }
 
   /** The visible, arrangeable panels (not minimised, not full screen, not phone sheets). */
-  visible() { return windows.all().filter((w) => !w.minimised && !w.full && w.movable !== false && !w.el.classList.contains('sheet')); }
+  visible() { return windows.all().filter((w) => !w.minimised && !w.full && w.movable !== false && w.kind !== 'card' && !w.el.classList.contains('sheet')); }
+
+  /** Dynamic cards: placed by js/cards/deck.js, not by the layout modes. */
+  cards() { return windows.all().filter((w) => w.kind === 'card' && !w.minimised && !w.closed); }
 
   /** A debrief being walked through on the stage (it parks the core on the left). */
   debriefing() { return windows.all().some((w) => w.kind === 'debrief' && !w.minimised); }
@@ -75,7 +78,7 @@ export class Workspace {
   reflow({ fresh = null, order = [], main = null } = {}) {
     const open = this.visible();
     const side = this.debriefing();
-    const docked = side || this.visible().length > 0 || windows.all().some((w) => !w.minimised && w.full);
+    const docked = side || this.visible().length > 0 || this.cards().length > 0 || windows.all().some((w) => !w.minimised && w.full);
     document.body.dataset.docked = side ? 'side' : docked ? '1' : '';
     this.core.dock?.(side ? 'side' : docked);
     if (isCompact() || !open.length) { this.links(); return; }
@@ -109,7 +112,7 @@ export class Workspace {
   /** Tell the core where each panel is (its tendrils follow them). */
   links() {
     if (!this.core.setLinks) return;
-    const linked = [...this.visible(), ...windows.all().filter((w) => w.kind === 'debrief' && !w.minimised)];
+    const linked = [...this.visible(), ...this.cards(), ...windows.all().filter((w) => w.kind === 'debrief' && !w.minimised)];
     this.core.setLinks(linked.map((w) => ({ id: w.id, rect: w.anchor?.() || w.geo() })));
   }
 

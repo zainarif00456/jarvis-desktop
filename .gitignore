@@ -11,3 +11,4 @@ coverage/
 *.p12
 *.pfx
 *.mobileprovision
+dist-cards-test/
