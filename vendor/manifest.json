@@ -1,8 +1,8 @@
 {
- "sourceCommit": "3b21fa911f288f533331fa3e59e01861281f1d89",
+ "sourceCommit": "96306aa8af674998413ee4270afaf00cc3192680",
  "serverVersion": "0.1.0",
  "uncommittedAtSync": 0,
- "syncedAt": "2026-12-20T08:54:35.782Z",
+ "syncedAt": "2026-12-20T08:58:32.728Z",
  "fileCount": 106,
  "files": {
   "css/agents.css": "e1036bef82f954f47826031a2edf4185c1093f6e62281d63b3228cf35bd527cf",
