@@ -16,6 +16,11 @@ export const SIZES = {
 export const GAP = 14;
 export const MIN_SCALE = 0.4;
 export const MAX_SCALE = 3;
+// where on the area a panel likes to sit: the middle of the preferred spot, as fractions of the area
+export const ZONE_AT = {
+  left: [0, 0.5], right: [1, 0.5], top: [0.5, 0], bottom: [0.5, 1], center: [0.5, 0.5],
+  'top-left': [0, 0], 'top-right': [1, 0], 'bottom-left': [0, 1], 'bottom-right': [1, 1],
+};
 const SHRINK = [1, 0.88, 0.76, 0.66, 0.56];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -53,7 +58,8 @@ const free = (r, taken, core) => !taken.some((t) => overlaps(r, t, GAP - 1)) && 
  * A rectangle for a card of `size` ({w, h}) inside `area`, clear of `taken` (rects) and the `core`
  * circle. Returns {x, y, w, h, overlap} (overlap = true only when nothing free was found).
  */
-export function findSpot(size, area, taken = [], core = null) {
+export function findSpot(size, area, taken = [], core = null, zone = 'auto') {
+  const want = ZONE_AT[zone] || null;
   for (const k of SHRINK) {
     const w = Math.min(Math.round(size.w * k), Math.round(area.w)); const h = Math.min(Math.round(size.h * k), Math.round(area.h));
     const xs = new Set([area.x]); const ys = new Set([area.y]);
@@ -61,7 +67,13 @@ export function findSpot(size, area, taken = [], core = null) {
     if (core) { xs.add(core.x + core.r + GAP); ys.add(core.y + core.r + GAP); xs.add(core.x - core.r - GAP - w); }
     const cand = [];
     for (const y of ys) for (const x of xs) cand.push({ x: Math.round(x), y: Math.round(y), w, h });
-    cand.sort((a, b) => a.y - b.y || a.x - b.x);
+    if (want) {   // a preferred zone: also try the far edges and the middle, nearest to the wish first
+      for (const x of [area.x + area.w - w, area.x + (area.w - w) / 2]) for (const y of [area.y + area.h - h, area.y + (area.h - h) / 2]) cand.push({ x: Math.round(x), y: Math.round(y), w, h });
+      for (const x of [area.x + area.w - w, area.x + (area.w - w) / 2]) for (const y of ys) cand.push({ x: Math.round(x), y: Math.round(y), w, h });
+      for (const y of [area.y + area.h - h, area.y + (area.h - h) / 2]) for (const x of xs) cand.push({ x: Math.round(x), y: Math.round(y), w, h });
+      const tx = area.x + want[0] * (area.w - w); const ty = area.y + want[1] * (area.h - h);
+      cand.sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty));
+    } else cand.sort((a, b) => a.y - b.y || a.x - b.x);
     const hit = cand.find((r) => inside(r, area) && free(r, taken, core));
     if (hit) return { ...hit, overlap: false };
   }

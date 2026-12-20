@@ -47,10 +47,10 @@ export class Zoomer {
     return level;
   }
 
-  /** Bring a base-coordinate rect to the middle, as large as fits (at most 4x). */
+  /** Bring a base-coordinate rect to the middle, as large as fits (1.15x to 4x). */
   fit(rect) {
     const { W, H } = this.size();
-    const z = clamp(Math.min((W * 0.7) / Math.max(rect.w, 20), (H * 0.7) / Math.max(rect.h, 20)), 1.4, 4);
+    const z = clamp(Math.min((W * 0.7) / Math.max(rect.w, 20), (H * 0.7) / Math.max(rect.h, 20)), 1.15, 4);
     const cx = rect.x + rect.w / 2; const cy = rect.y + rect.h / 2;
     this.move({ x: clamp(W / 2 - cx * z, W - W * z, 0), y: clamp(H / 2 - cy * z, H - H * z, 0), z });
     return z;

@@ -5,7 +5,7 @@
 //
 // guard(raw) -> { spec, notes }; throws a plain Error when nothing showable is left.
 
-export const BLOCK_TYPES = ['text', 'heading', 'image', 'diagram', 'log', 'table', 'stats', 'buttons', 'drawing', 'reveal'];
+export const BLOCK_TYPES = ['text', 'heading', 'image', 'diagram', 'log', 'table', 'stats', 'buttons', 'drawing', 'ui', 'tree', 'compare', 'reveal'];
 export const ACTIONS = ['expand', 'collapse', 'toggle', 'reveal', 'hide', 'close', 'next', 'previous', 'step', 'copy', 'ask', 'zoom_reset', 'play', 'pop'];
 export const EFFECTS = ['confetti', 'hearts', 'stars', 'balloons', 'sparkle'];
 const LEVELS = ['debug', 'info', 'ok', 'warn', 'error', 'critical'];
@@ -13,6 +13,10 @@ const TONES = ['normal', 'muted', 'ok', 'warn', 'bad', 'mark'];
 const SIZES = ['small', 'medium', 'large', 'wide', 'tall'];
 const KINDS = ['card', 'log', 'diagram', 'image', 'drawing', 'interactive', 'explainer', 'results'];
 const ACCENTS = ['ai', 'ok', 'warn', 'bad', 'mark'];
+export const ZONES = ['auto', 'left', 'right', 'top', 'bottom', 'center', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const UI_KINDS = ['window', 'panel', 'card', 'navbar', 'sidebar', 'button', 'input', 'text', 'title', 'image', 'icon', 'tab', 'toggle', 'checkbox', 'badge', 'list', 'divider', 'link', 'avatar', 'chart'];
+const UI_TONES = ['normal', 'primary', 'muted', 'ok', 'warn', 'bad'];
+const POINT_TONES = ['good', 'bad', 'neutral'];
 const COLOUR_TOKENS = ['ai', 'ai-2', 'ink', 'muted', 'ok', 'warn', 'bad', 'mark', 'none'];
 const SHAPES = ['rect', 'circle', 'ellipse', 'line', 'arrow', 'path', 'polygon', 'text', 'group'];
 const PROPS = ['translate_x', 'translate_y', 'scale', 'rotate', 'opacity'];
@@ -23,6 +27,7 @@ export const MAX_BLOCKS = 24;
 export const MAX_ENTRIES = 500;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+// `IMG_ROAD`: the two roads a picture may come from (screenshots go through the first).
 const IMG_ROAD = /^\/api\/(?:web\/img\/[0-9a-f]{20}|files\/[A-Za-z0-9_-]{4,64}\/preview)$/;
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-., ]+$/;
 // controls and direction overrides that hide or reorder text (the server strips them too)
@@ -41,6 +46,15 @@ export const imageRoad = (v) => (typeof v === 'string' && IMG_ROAD.test(v) ? v :
 
 /** Path data: only path commands and numbers (no references, no url(), no entities). */
 export const pathData = (v) => (typeof v === 'string' && v.length <= 4000 && PATH.test(v) ? v : '');
+
+/** Give every part a unique short id (the server does the same: ids are never left to chance). */
+function named(items, prefix) {
+  const used = new Set(items.map((i) => i.id).filter(Boolean)); const seen = new Set();
+  items.forEach((item, n) => {
+    if (!item.id || seen.has(item.id)) { let name = `${prefix}${n + 1}`; while (used.has(name)) name += 'x'; item.id = name; used.add(name); }
+    seen.add(item.id);
+  });
+}
 
 function shape(raw, notes) {
   if (!raw || !SHAPES.includes(raw.kind)) return null;
@@ -77,10 +91,14 @@ function leaf(raw, notes, depth) {
     case 'image': {
       const src = imageRoad(raw.src);
       if (!src) { notes.push('a picture with an unknown address was left out'); return null; }
-      const marks = (Array.isArray(raw.marks) ? raw.marks : []).slice(0, 12).map((m) => ({
-        x: num(m?.x, 0, 1, 0), y: num(m?.y, 0, 1, 0), w: num(m?.w, 0, 1, 0.1), h: num(m?.h, 0, 1, 0.1), label: line(m?.label, 60), shape: pick(m?.shape, ['rect', 'circle'], 'rect'),
+      const list = (v, max) => (Array.isArray(v) ? v : []).slice(0, max);
+      const marks = list(raw.marks, 12).map((m) => ({
+        id: ident(m?.id), x: num(m?.x, 0, 1, 0), y: num(m?.y, 0, 1, 0), w: num(m?.w, 0, 1, 0.1), h: num(m?.h, 0, 1, 0.1), label: line(m?.label, 60), shape: pick(m?.shape, ['rect', 'circle'], 'rect'),
       }));
-      return { type: 'image', id, src, alt: line(raw.alt, 200), caption: line(raw.caption, 200), credit: line(raw.credit, 120), marks };
+      const callouts = list(raw.callouts, 12).map((c) => ({ id: ident(c?.id), x: num(c?.x, 0, 1, 0), y: num(c?.y, 0, 1, 0), label: line(c?.label, 60), text: line(c?.text, 120) })).filter((c) => c.label);
+      const arrows = list(raw.arrows, 12).map((a) => ({ id: ident(a?.id), x1: num(a?.x1, 0, 1, 0), y1: num(a?.y1, 0, 1, 0), x2: num(a?.x2, 0, 1, 0), y2: num(a?.y2, 0, 1, 0), label: line(a?.label, 60) }));
+      named(marks, 'm'); named(callouts, 'c'); named(arrows, 'a');
+      return { type: 'image', id, src, alt: line(raw.alt, 200), caption: line(raw.caption, 200), credit: line(raw.credit, 120), marks, callouts, arrows };
     }
     case 'diagram': return {
       type: 'diagram', id, source: text(raw.source, 6000), title: line(raw.title, 120), svg: typeof raw.svg === 'string' ? raw.svg.slice(0, 400000) : '',
@@ -116,6 +134,32 @@ function leaf(raw, notes, depth) {
       const under = imageRoad(raw.under);
       return { type: 'drawing', id, width: num(raw.width, 100, 1000, 400), height: num(raw.height, 100, 1000, 300), background: colour(raw.background), under, shapes, animations, caption: line(raw.caption, 200) };
     }
+    case 'ui': {
+      const elements = (Array.isArray(raw.elements) ? raw.elements : []).slice(0, 80).filter((e) => e && UI_KINDS.includes(e.kind)).map((e) => ({
+        id: ident(e.id), kind: e.kind, x: num(e.x, 0, 1000, 0), y: num(e.y, 0, 1000, 0), w: num(e.w, 4, 1000, 40), h: num(e.h, 4, 1000, 20),
+        label: line(e.label, 60), text: line(e.text, 120), note: line(e.note, 120), tone: pick(e.tone, UI_TONES, 'normal'),
+      }));
+      if (!elements.length) return null;
+      named(elements, 'e');
+      return { type: 'ui', id, width: num(raw.width, 200, 1000, 480), height: num(raw.height, 160, 900, 360), title: line(raw.title, 80), elements, caption: line(raw.caption, 200) };
+    }
+    case 'tree': {
+      const entries = (Array.isArray(raw.entries) ? raw.entries : []).slice(0, 120).map((e) => ({ id: ident(e?.id), path: line(e?.path, 200), note: line(e?.note, 120), tone: pick(e?.tone, TONES, 'normal') })).filter((e) => e.path);
+      if (!entries.length) return null;
+      named(entries, 't');
+      return { type: 'tree', id, root: line(raw.root, 60), entries, caption: line(raw.caption, 200) };
+    }
+    case 'compare': {
+      if (depth > 0) { notes.push('a comparison inside another block was left out'); return null; }
+      const sides = (Array.isArray(raw.sides) ? raw.sides : []).slice(0, 3).map((s) => ({
+        id: ident(s?.id), title: line(s?.title, 60), tag: line(s?.tag, 40), summary: line(s?.summary, 120), verdict: line(s?.verdict, 80),
+        points: (Array.isArray(s?.points) ? s.points : []).slice(0, 8).map((p) => ({ text: line(p?.text, 120), tone: pick(p?.tone, POINT_TONES, 'neutral') })).filter((p) => p.text),
+        body: (Array.isArray(s?.body) ? s.body : []).slice(0, 3).map((b) => (b?.type === 'reveal' || b?.type === 'compare' ? null : leaf(b, notes, depth + 1))).filter(Boolean),
+      })).filter((s) => s.title);
+      if (sides.length < 2) return null;
+      named(sides, 's');
+      return { type: 'compare', id, sides, caption: line(raw.caption, 200) };
+    }
     default: {
       if (depth > 0) { notes.push('a cover inside a cover was left out'); return null; }
       const kids = (list, max) => (Array.isArray(list) ? list : []).slice(0, max).map((b) => (b?.type === 'reveal' ? null : leaf(b, notes, depth + 1))).filter(Boolean);
@@ -136,7 +180,7 @@ export function guard(raw) {
   }));
   const spec = {
     title: line(raw.title, 80) || 'Card', subtitle: line(raw.subtitle, 120), kind: pick(raw.kind, KINDS, 'card'), size: pick(raw.size, SIZES, 'medium'),
-    accent: pick(raw.accent, ACCENTS, 'ai'), blocks, steps,
+    accent: pick(raw.accent, ACCENTS, 'ai'), zone: pick(raw.zone, ZONES, 'auto'), blocks, steps,
   };
   return { spec, notes };
 }
@@ -146,5 +190,6 @@ export function* walk(blocks) {
   for (const b of blocks) {
     yield b;
     if (b.type === 'reveal') { yield* walk(b.cover); yield* walk(b.inside); }
+    else if (b.type === 'compare') for (const s of b.sides) yield* walk(s.body);
   }
 }

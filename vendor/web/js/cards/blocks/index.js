@@ -14,10 +14,13 @@ import { renderDiagram } from './diagram.js';
 import { renderLog } from './log.js';
 import { renderReveal } from './reveal.js';
 import { renderDrawing } from './drawing.js';
+import { renderUi } from './ui.js';
+import { renderTree } from './tree.js';
+import { renderCompare } from './compare.js';
 
 const RENDERERS = {
   text: renderText, heading: renderHeading, table: renderTable, stats: renderStats, buttons: renderButtons,
-  image: renderImage, diagram: renderDiagram, log: renderLog, reveal: renderReveal, drawing: renderDrawing,
+  image: renderImage, diagram: renderDiagram, log: renderLog, reveal: renderReveal, drawing: renderDrawing, ui: renderUi, tree: renderTree, compare: renderCompare,
 };
 
 /** Draw one block. A renderer that throws leaves a quiet note in its place, never a blank card. */

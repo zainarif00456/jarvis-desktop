@@ -26,6 +26,7 @@ export class Card {
       blocked: () => !!(this.win?.closed || this.win?.minimised || this.win?.full || this.deps.pinned?.(this)),
     });
     this.ttl = this.clock.ttl;
+    this.zone = spec.zone || 'auto';
     this.size = spec.size; this.scaleBy = 1; this.step = null; this.zoomed = ''; this.zoomLevel = 1; this.zoomOwner = null;
     this.ctx = { changed: () => this.changed(), act: (b, how) => this.act(b, how) };
     const px = sizeFor(spec.size);
@@ -105,6 +106,7 @@ export class Card {
       case 'expand': return this.expand(a);
       case 'play': return this.play(a);
       case 'focus': case 'scroll': return this.focus(a);
+      case 'light': return this.light(a);
       case 'update': return this.update(a);
       default: throw new Error(`a card cannot do ${op}`);
     }
@@ -129,6 +131,7 @@ export class Card {
 
   async zoom(a) {
     const level = a.level ?? 'in';
+    if (a.part && !this.ownerOf(a.part)) { const hit = this.locate(a.block, a.part); if (hit) a = { ...a, part: hit.id, block: hit.owner.id }; }
     let owner = a.part ? this.ownerOf(a.part) : a.block ? this.byId(a.block) : null;
     if (!owner && level === 'reset') owner = this.zoomOwner;
     if (!owner) owner = this.zoomOwner || this.all().find((h) => h.zoom);
@@ -202,6 +205,44 @@ export class Card {
     return done.join('; ');
   }
 
+  /** The part a speaker means ("Log in", "spec.py", "Option A"): its block's handle and full id. */
+  locate(blockId, name) {
+    const pool = blockId ? [this.byId(blockId)].filter(Boolean) : this.all();
+    for (const h of pool) {
+      if (!h.pick) continue;
+      const id = name ? h.pick(name) : null;
+      if (id) return { owner: h, id };
+    }
+    return null;
+  }
+
+  /** Light one part (or one block) and leave it lit until the next beat: the screen follows the voice. */
+  async light(a) {
+    this.unlight();
+    if (a.off) { this.changed(); return 'cleared'; }
+    let owner; let id = '';
+    if (a.part) {
+      const hit = this.locate(a.block, a.part) || (this.ownerOf(a.part) && { owner: this.ownerOf(a.part), id: a.part });
+      if (!hit) throw new Error(`there is nothing called '${a.part}' in this card`);
+      ({ owner, id } = hit);
+    } else owner = a.block ? this.byId(a.block) : this.all()[0];
+    if (!owner) throw new Error(`there is no block '${a.block}' in this card`);
+    this.lit = owner;
+    if (id && owner.lit) owner.lit(true, id); else owner.el.classList.add('lit-step');
+    owner.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (a.zoom && id && owner.zoom) await this.zoom({ part: id, block: owner.id });
+    else if (this.zoomOwner) await this.zoom({ level: 'reset' });
+    this.changed();
+    return id ? `lit ${id}` : `lit ${owner.label || owner.type}`;
+  }
+
+  unlight() {
+    const h = this.lit; this.lit = null;
+    if (!h) return;
+    h.el.classList.remove('lit-step');
+    try { h.lit?.(false, ''); } catch (err) { console.error(err); }
+  }
+
   focus(a) {
     const owner = a.part ? this.ownerOf(a.part) : a.block ? this.byId(a.block) : null;
     if (!owner) throw new Error('that part is not in this card');
@@ -215,7 +256,7 @@ export class Card {
   update(a) {
     const { spec } = guard(a.spec);
     const keep = a.keep_step !== false ? this.step : null;
-    this.destroyBlocks(); this.step = null; this.zoomed = ''; this.zoomLevel = 1; this.zoomOwner = null;
+    this.unlight(); this.destroyBlocks(); this.step = null; this.zoomed = ''; this.zoomLevel = 1; this.zoomOwner = null;
     this.win.setTitle(spec.title); this.win.setItem({ type: 'card', id: this.id, name: spec.title, kind: spec.kind });
     this.build(spec);
     if (keep !== null && keep < spec.steps.length) this.setStep(keep, { scroll: false });
