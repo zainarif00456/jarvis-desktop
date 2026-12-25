@@ -48,10 +48,31 @@ if (location.protocol === 'file:') {
     const set = () => document.documentElement.setAttribute('data-jd-zones', JSON.stringify(z));
     if (document.documentElement) set(); else window.addEventListener('DOMContentLoaded', set, { once: true });
   });
-  let btn = null, last = '';
+  // Audible cue on mute / unmute (earbud tap, hotkey, tray or the on-screen button): falling = muted, rising = live.
+  let audio = null;
+  const cue = (muted) => {
+    try {
+      audio = audio || new AudioContext();
+      audio.resume();
+      (muted ? [660, 392] : [587, 988]).forEach((hz, i) => {
+        const at = audio.currentTime + 0.02 + i * 0.11;
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        osc.frequency.value = hz;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.3, at + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(at); osc.stop(at + 0.11);
+      });
+    } catch { /* no audio output: muting still works */ }
+  };
+  let btn = null, last = '', prev = null;
   const report = () => {
     btn = document.getElementById('s-mute'); if (!btn) return;
     const s = { muted: btn.getAttribute('aria-pressed') === 'true', enabled: !btn.disabled && btn.offsetParent !== null };
+    // Only a real toggle during a call: a call starting or ending also changes the button, and stays silent.
+    if (prev && prev.enabled && s.enabled && prev.muted !== s.muted) cue(s.muted);
+    prev = s;
     const k = JSON.stringify(s); if (k !== last) { last = k; ipcRenderer.send('desktop:mute-state', s); }
   };
   ipcRenderer.on('desktop:toggle-mute', () => {
